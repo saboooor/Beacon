@@ -19,6 +19,22 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
+/** Keep just the identity needed to recheck a delayed icon lookup, without the message body. */
+internal class PendingIconAlert(post: MessageInfo, private val savedRule: AppRule) {
+    val pkg = post.pkg
+    private val key = post.notifKey
+    private val stamp = ConversationMatch.stampOf(post)
+
+    fun accepts(current: MessageInfo, winner: AppRule?): Boolean {
+        if (current.pkg != pkg || current.notifKey != key || ConversationMatch.stampOf(current) != stamp) return false
+        if (current.isGroupSummary || current.isOngoing || winner == null) return false
+        if (winner == savedRule) return true
+        // noteRuleFired can learn this chat's shortcut while the icon is being sampled.
+        return savedRule.isConversationRule && savedRule.conversationKey.isNullOrBlank() &&
+            !current.shortcutId.isNullOrBlank() && savedRule.copy(conversationKey = current.shortcutId) == winner
+    }
+}
+
 /**
  * Turns notifications from chosen apps into HiLight alerts.
  *
@@ -190,7 +206,7 @@ class NotificationTrigger : NotificationListenerService() {
         val scope = if (rule.isConversationRule) "chat" else "app"
         Log.i(TAG, "alert for ${info.pkg} rule=$scope match=$how pattern=${rule.pattern.key}")
         val notifKey = info.notifKey.ifEmpty { sbn.key }
-        fireRule(rule, sbn.key, "notification:${sbn.key}", notifKey = notifKey)
+        fireRule(rule, info, sbn.key, "notification:${sbn.key}", notifKey = notifKey)
         store.noteRuleFired(rule, info)
     }
 
@@ -346,7 +362,10 @@ class NotificationTrigger : NotificationListenerService() {
                 store.cancelOwnedAlert("reminder:${next.key}")
             } else if (SystemClock.elapsedRealtime() >= next.dueAtMs && !store.hasActiveAlert()) {
                 reminderOwner = "reminder:${next.key}"
-                fireRule(rule.copy(pattern = Pattern.PULSE, durationMs = rule.safeRepeatPulseMs, speedMs = 1000), next.key, reminderOwner!!, rule)
+                fireRule(
+                    rule.copy(pattern = Pattern.PULSE, durationMs = rule.safeRepeatPulseMs, speedMs = 1000),
+                    info, next.key, reminderOwner!!, rule,
+                )
                 reminders.defer(next.key, SystemClock.elapsedRealtime(), rule.safeRepeatIntervalMs)
             }
         }
@@ -355,6 +374,7 @@ class NotificationTrigger : NotificationListenerService() {
 
     private fun fireRule(
         rule: AppRule,
+        post: MessageInfo,
         notificationKey: String,
         owner: String,
         savedRule: AppRule = rule,
@@ -364,13 +384,16 @@ class NotificationTrigger : NotificationListenerService() {
             store.fireAlert(rule, notifKey = notifKey, owner = owner)
             return
         }
+        val pending = PendingIconAlert(post, savedRule)
         observationScope?.launch {
-            val notification = runCatching { activeNotifications?.firstOrNull { it.key == notificationKey } }.getOrNull() ?: return@launch
-            val color = AppColor.colorFor(this@NotificationTrigger, notification.packageName) ?: rule.color
-            // Icon lookup never keeps a removed notification or an edited rule alive.
-            if (store.rules.value.none { it == savedRule || (it.id == savedRule.id && it.copy(conversationKey = savedRule.conversationKey) == savedRule) } ||
-                runCatching { activeNotifications?.none { it.key == notificationKey } }.getOrNull() != false ||
-                (owner.startsWith("reminder:") && !locked())) return@launch
+            val color = AppColor.colorFor(this@NotificationTrigger, pending.pkg) ?: rule.color
+            if (owner.startsWith("reminder:") && (!locked() || reminders.latest()?.key != notificationKey)) return@launch
+            // An app can replace a post under the same key during icon sampling. Read only
+            // that notification and verify both its message stamp and the winning rule.
+            val current = runCatching {
+                getActiveNotifications(arrayOf(notificationKey))?.singleOrNull()?.let(::readMessage)
+            }.getOrNull() ?: return@launch
+            if (!pending.accepts(current, store.ruleForMessage(current))) return@launch
             store.fireAlert(rule.copy(color = color), notifKey = notifKey, owner = owner)
         }
     }
