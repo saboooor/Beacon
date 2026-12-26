@@ -127,17 +127,20 @@ internal object GitHubUpdateChecker {
         }
 
         companion object {
+            private const val NUMBER = "0|[1-9][0-9]*"
             private const val IDENTIFIERS = """[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*"""
             private val VERSION_TAG =
-                Regex("""^v?(\d+)\.(\d+)\.(\d+)(?:-($IDENTIFIERS))?(?:\+$IDENTIFIERS)?$""")
+                Regex("""^v?($NUMBER)\.($NUMBER)\.($NUMBER)(?:-($IDENTIFIERS))?(?:\+$IDENTIFIERS)?$""")
 
             fun parse(value: String): ReleaseVersion? {
                 val match = VERSION_TAG.matchEntire(value.trim()) ?: return null
                 // Beacon tags its normal numbered APKs vX.Y.Z-experimental. The installed
                 // versionName for those builds is X.Y.Z, while candidates include -rc.N.
-                val suffix = match.groupValues[4].removeSuffix("-experimental")
-                val prerelease = if (suffix.isEmpty() || suffix == "experimental") emptyList() else suffix.split('.')
-                if (prerelease.any { it.length > 1 && it.startsWith('0') && it.all(Char::isDigit) }) return null
+                val prerelease = when (val suffix = match.groupValues[4]) {
+                    "", "experimental" -> emptyList()
+                    else -> suffix.removeSuffix("-experimental").split('.')
+                }
+                if (prerelease.any { it.isEmpty() || (it.length > 1 && it.startsWith('0') && it.all(Char::isDigit)) }) return null
                 return ReleaseVersion(
                     major = match.groupValues[1].toIntOrNull() ?: return null,
                     minor = match.groupValues[2].toIntOrNull() ?: return null,

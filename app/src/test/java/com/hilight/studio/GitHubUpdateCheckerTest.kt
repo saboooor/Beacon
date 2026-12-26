@@ -100,6 +100,16 @@ class GitHubUpdateCheckerTest {
     }
 
     @Test
+    fun `malformed version components cannot hide a valid release candidate`() {
+        val result = GitHubUpdateChecker.resolve("1.0.15-rc.1", releases(
+            release("v01.0.16"), release("v1.01.0"), release("v1.0.016-experimental"),
+            release("v1.0.15--experimental"), release("v1.0.15-rc.3.-experimental"),
+            release("v1.0.15-rc.2"),
+        )) as UpdateCheckResult.Available
+        assertEquals("v1.0.15-rc.2", result.release.tagName)
+    }
+
+    @Test
     fun `numbered and experimental releases outrank their own candidates`() {
         for (tag in listOf("v1.0.15", "v1.0.15-experimental")) {
             val published = releases(release("v1.0.15-rc.2"), release(tag))
