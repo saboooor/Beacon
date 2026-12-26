@@ -80,7 +80,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val dynamic by store.dynamicColor.collectAsStateWithLifecycle()
             HiLightTheme(dynamicColor = dynamic) {
-                App(store, startInSetup = intent?.action == OPEN_SETUP_ACTION)
+                App(store, startInSetup = opensSetup(intent?.action))
             }
         }
     }
