@@ -1,12 +1,13 @@
 package com.hilight.studio
 
+import android.app.NotificationManager
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.provider.Settings
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
@@ -604,14 +605,14 @@ private fun openExternalUrl(ctx: Context, pageUrl: String) {
 }
 
 internal fun postSelfTestNotification(ctx: Context) {
-    val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
+    val nm = ctx.getSystemService(NotificationManager::class.java)
     // The channel id stays a literal — it is a key, not a label. The channel *name* is a label: it
     // appears in the system's own notification settings for this app.
     nm.createNotificationChannel(
         android.app.NotificationChannel(
             "selftest",
             ctx.getString(R.string.setup_selftest_channel),
-            android.app.NotificationManager.IMPORTANCE_DEFAULT,
+            NotificationManager.IMPORTANCE_DEFAULT,
         )
     )
     nm.notify(
@@ -638,8 +639,11 @@ private fun pickTime(ctx: Context, currentMinutes: Int, onPicked: (Int) -> Unit)
     ).show()
 }
 
-internal fun hasNotificationAccess(ctx: Context): Boolean {
-    val flat = Settings.Secure.getString(ctx.contentResolver, "enabled_notification_listeners")
-        ?: return false
-    return flat.contains(ctx.packageName)
+/** Ask about this service specifically. Another app or listener can contain our package name. */
+internal fun hasNotificationAccess(ctx: Context): Boolean = try {
+    val listener = ComponentName(ctx, NotificationTrigger::class.java)
+    ctx.getSystemService(NotificationManager::class.java)
+        ?.isNotificationListenerAccessGranted(listener) == true
+} catch (_: SecurityException) {
+    false
 }
