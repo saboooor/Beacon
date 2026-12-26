@@ -23,15 +23,18 @@ import kotlinx.coroutines.launch
 internal class PendingIconAlert(post: MessageInfo, private val savedRule: AppRule) {
     val pkg = post.pkg
     private val key = post.notifKey
+    private val shortcut = post.shortcutId
     private val stamp = ConversationMatch.stampOf(post)
 
     fun accepts(current: MessageInfo, winner: AppRule?): Boolean {
         if (current.pkg != pkg || current.notifKey != key || ConversationMatch.stampOf(current) != stamp) return false
+        if (!shortcut.isNullOrBlank() && !current.shortcutId.isNullOrBlank() && shortcut != current.shortcutId) return false
         if (current.isGroupSummary || current.isOngoing || winner == null) return false
         if (winner == savedRule) return true
         // noteRuleFired can learn this chat's shortcut while the icon is being sampled.
+        val learnedKey = shortcut?.takeIf { it.isNotBlank() } ?: current.shortcutId
         return savedRule.isConversationRule && savedRule.conversationKey.isNullOrBlank() &&
-            !current.shortcutId.isNullOrBlank() && savedRule.copy(conversationKey = current.shortcutId) == winner
+            !learnedKey.isNullOrBlank() && savedRule.copy(conversationKey = learnedKey) == winner
     }
 }
 
@@ -387,7 +390,10 @@ class NotificationTrigger : NotificationListenerService() {
         val pending = PendingIconAlert(post, savedRule)
         observationScope?.launch {
             val color = AppColor.colorFor(this@NotificationTrigger, pending.pkg) ?: rule.color
-            if (owner.startsWith("reminder:") && (!locked() || reminders.latest()?.key != notificationKey)) return@launch
+            if (owner.startsWith("reminder:")) {
+                // A preview or a newer alert can take the slot while the icon is loading.
+                if (!locked() || store.hasActiveAlert() || reminders.latest()?.key != notificationKey) return@launch
+            }
             // An app can replace a post under the same key during icon sampling. Read only
             // that notification and verify both its message stamp and the winning rule.
             val current = runCatching {

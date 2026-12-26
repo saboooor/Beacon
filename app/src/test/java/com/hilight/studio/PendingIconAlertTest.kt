@@ -19,6 +19,11 @@ class PendingIconAlertTest {
         assertTrue(pending.accepts(post.copy(postTimeMs = 101), rule))
     }
 
+    @Test fun aReusedNotificationKeyAndTimestampCannotMoveAnAlertToAnotherChat() {
+        assertFalse(pending.accepts(post.copy(shortcutId = "another"), rule))
+        assertTrue(pending.accepts(post.copy(shortcutId = null), rule))
+    }
+
     @Test fun plainNotificationsFallBackToPostTime() {
         val plain = post.copy(messageStampMs = 0)
         val lookup = PendingIconAlert(plain, rule)
@@ -32,6 +37,9 @@ class PendingIconAlertTest {
         assertFalse(pending.accepts(post, rule.copy(keyword = "edited")))
         assertFalse(pending.accepts(post, rule.copy(conversationKey = "other")))
         assertTrue(pending.accepts(post, rule.copy(conversationKey = "id")))
+        val repost = post.copy(shortcutId = null)
+        assertTrue(pending.accepts(repost, rule.copy(conversationKey = "id")))
+        assertFalse(pending.accepts(repost, rule.copy(conversationKey = "other")))
         assertFalse(pending.accepts(post, rule.copy(conversationKey = "id", brightness = 0.2f)))
     }
 }
