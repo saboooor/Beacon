@@ -512,8 +512,8 @@ class Store private constructor(private val app: Context) {
     private var activeAlertFaceDownGated = false
     private var activeAlertScreenOffGated = false
     private var alertExpiry: Runnable? = null
-    private val activeNotifAlerts = LinkedHashMap<String, ActiveNotificationAlert>()
-    private var activeNotifIndex = 0
+    private val activeNotifAlerts = PersistentNotifications()
+    private var showingPersistent = false
     private var notifAlternationTask: Runnable? = null
     private var chargingOverride: JSONObject? = null
     private var mediaOverride: JSONObject? = null
@@ -532,7 +532,11 @@ class Store private constructor(private val app: Context) {
         val notifKey: String,
         val rule: AppRule,
         val color: Int,
-    )
+    ) {
+        internal fun alertJson(id: Long, interval: Int) = Bridge.lookAlertJson(
+            id, rule.effectiveLook(color), interval, AlertSource.NOTIFICATION,
+        )
+    }
     private var handoffAwaitingRetry = false
     private var fatalTerminationInFlight = false
     private var fatalFencedSource: HelperStatus? = null
@@ -1066,6 +1070,7 @@ class Store private constructor(private val app: Context) {
     fun setRespectDnd(v: Boolean) {
         _respectDnd.value = v
         prefs.edit().putBoolean("respectDnd", v).apply()
+        refreshPersistentNotifications()
     }
 
     fun setSafetyGuardsDisabled(disabled: Boolean) {
@@ -1144,6 +1149,8 @@ class Store private constructor(private val app: Context) {
         if (!placed) out += incoming
         _rules.value = out
         saveRules()
+        // The old snapshot must not keep playing after a rule is disabled or edited.
+        if (activeNotifAlerts.removeRules(stale)) cycleActiveNotificationAlert()
         syncForegroundWatcher()
     }
 
@@ -1176,6 +1183,7 @@ class Store private constructor(private val app: Context) {
     fun removeRule(rule: AppRule) {
         _rules.value = _rules.value.filterNot { it.id == rule.id }
         saveRules()
+        if (activeNotifAlerts.removeRules(setOf(rule.id))) cycleActiveNotificationAlert()
         syncForegroundWatcher()
     }
 
@@ -1594,10 +1602,7 @@ class Store private constructor(private val app: Context) {
         val color = if (rule.randomColor) randomColor() else rule.color
 
         if (rule.stayUntilDismissed && !notifKey.isNullOrEmpty()) {
-            activeNotifAlerts[notifKey] = ActiveNotificationAlert(notifKey, rule, color)
-            val keys = activeNotifAlerts.keys.toList()
-            val newIdx = keys.indexOf(notifKey)
-            if (newIdx >= 0) activeNotifIndex = newIdx
+            activeNotifAlerts.post(ActiveNotificationAlert(notifKey, rule, color))
             cycleActiveNotificationAlert()
             return
         }
@@ -1607,6 +1612,7 @@ class Store private constructor(private val app: Context) {
         // killed every per-app colour for as long as the screen was on. Per-rule
         // AppRule.onlyWhenScreenOff is how a rule asks to flash only on a dark screen.
         if (guardState().alertSuppression() != null) return
+        if (notifKey != null) activeNotifAlerts.remove(notifKey)
         holdAlert(
             alert = Bridge.lookAlertJson(
                 id = Bridge.nextAlertId(),
@@ -1635,17 +1641,7 @@ class Store private constructor(private val app: Context) {
             }
             return
         }
-        if (activeNotifAlerts.remove(notifKey) != null) {
-            if (activeNotifAlerts.isEmpty()) {
-                stopNotifAlternation()
-                if (!alertIsPreview) releaseAlert()
-            } else {
-                activeNotifIndex = activeNotifIndex % activeNotifAlerts.size
-                if (!alertIsPreview) {
-                    cycleActiveNotificationAlert()
-                }
-            }
-        }
+        if (activeNotifAlerts.remove(notifKey)) cycleActiveNotificationAlert()
     }
 
     /**
@@ -1659,18 +1655,7 @@ class Store private constructor(private val app: Context) {
             }
             return
         }
-        val toRemove = activeNotifAlerts.filter { it.value.rule.stopWhenUnlocked }.keys.toList()
-        if (toRemove.isNotEmpty()) {
-            for (key in toRemove) {
-                activeNotifAlerts.remove(key)
-            }
-            if (activeNotifAlerts.isEmpty()) {
-                stopNotifAlternation()
-                if (!alertIsPreview) releaseAlert()
-            } else {
-                activeNotifIndex = activeNotifIndex % activeNotifAlerts.size
-            }
-        }
+        if (activeNotifAlerts.dismissUnlocked()) cycleActiveNotificationAlert()
     }
 
     /**
@@ -1686,7 +1671,7 @@ class Store private constructor(private val app: Context) {
         }
         activeNotifAlerts.clear()
         stopNotifAlternation()
-        if (!alertIsPreview) {
+        if (showingPersistent || activeAlertOwner?.startsWith("notification:") == true) {
             releaseAlert()
         }
     }
@@ -1696,60 +1681,35 @@ class Store private constructor(private val app: Context) {
         notifAlternationTask = null
     }
 
-    private fun cycleActiveNotificationAlert() {
+    internal fun refreshPersistentNotifications() {
+        if (activeNotifAlerts.isNotEmpty()) cycleActiveNotificationAlert()
+    }
+
+    private fun cycleActiveNotificationAlert(advance: Boolean = false, restore: Boolean = false) {
         stopNotifAlternation()
-        if (!_enabled.value || activeNotifAlerts.isEmpty()) {
-            if (!alertIsPreview) releaseAlert()
-            return
+        // Finite alerts and previews release the slot themselves. Never replace their owner or timer.
+        if (activeAlert != null && !showingPersistent) return
+        val pending = _enabled.value && activeNotifAlerts.isNotEmpty()
+        val current = if (pending) activeNotifAlerts.select(
+            guardState(), _respectDnd.value && deviceSignals.shouldSuppressForDnd, advance,
+        ) else null
+        if (current != null) {
+            showingPersistent = true
+            activeAlertSource = AlertSource.NOTIFICATION
+            activeAlertFaceDownGated = current.rule.onlyWhenFaceDown
+            activeAlertScreenOffGated = current.rule.onlyWhenScreenOff
+            activeAlert = current.alertJson(Bridge.nextAlertId(), _notifAlternateIntervalMs.value)
+            send(_enabled.value, activeAlert, arm = false)
+        } else if (showingPersistent || restore) {
+            if (showingPersistent) clearAlertSlot()
+            pushCurrent(arm = false)
         }
-        if (alertIsPreview) return
-        if (guardState().alertSuppression() != null) {
-            scheduleNextNotifCycle()
-            return
-        }
-
-        val entries = activeNotifAlerts.values.toList()
-        if (entries.isEmpty()) {
-            releaseAlert()
-            return
-        }
-
-        activeNotifIndex = activeNotifIndex % entries.size
-        val current = entries[activeNotifIndex]
-        val interval = _notifAlternateIntervalMs.value
-
-        val pm = app.getSystemService(android.os.PowerManager::class.java)
-        val screenOn = pm?.isInteractive ?: true
-        if (current.rule.onlyWhenScreenOff && screenOn) {
-            scheduleNextNotifCycle()
-            return
-        }
-
-        activeAlert = Bridge.alertJson(
-            id = Bridge.nextAlertId(),
-            pattern = current.rule.pattern,
-            color = current.color,
-            durationMs = interval,
-            speedMs = current.rule.speedMs,
-            brightness = current.rule.brightness,
-            source = AlertSource.NOTIFICATION,
-        )
-        send(_enabled.value, activeAlert, arm = false)
-        scheduleNextNotifCycle()
+        if (pending) scheduleNextNotifCycle()
     }
 
     private fun scheduleNextNotifCycle() {
-        stopNotifAlternation()
         val interval = _notifAlternateIntervalMs.value.toLong()
-        val r = Runnable {
-            if (activeNotifAlerts.isNotEmpty()) {
-                val count = activeNotifAlerts.size
-                if (count > 1) {
-                    activeNotifIndex = (activeNotifIndex + 1) % count
-                }
-                cycleActiveNotificationAlert()
-            }
-        }
+        val r = Runnable { cycleActiveNotificationAlert(advance = true) }
         notifAlternationTask = r
         main.postDelayed(r, interval)
     }
@@ -1772,6 +1732,8 @@ class Store private constructor(private val app: Context) {
         screenOffGated: Boolean = false,
         owner: String? = null,
     ) {
+        stopNotifAlternation()
+        showingPersistent = false
         activeAlert = alert
         activeAlertSource = source
         activeAlertOwner = owner
@@ -1792,8 +1754,10 @@ class Store private constructor(private val app: Context) {
         main.postDelayed(r, durationMs.toLong() + 150)
     }
 
-    /** Drops the top layer and re-pushes whatever sits underneath it. */
-    private fun releaseAlert() {
+    private fun clearAlertSlot() {
+        alertExpiry?.let { main.removeCallbacks(it) }
+        alertExpiry = null
+        showingPersistent = false
         activeAlert = null
         activeAlertSource = null
         activeAlertOwner = null
@@ -1801,11 +1765,12 @@ class Store private constructor(private val app: Context) {
         activeAlertScreenOffGated = false
         alertIsPreview = false
         _previewLook.value = null
-        if (activeNotifAlerts.isNotEmpty()) {
-            cycleActiveNotificationAlert()
-        } else {
-            pushCurrent(arm = false)       // handing the layer back must not extend the ambient window
-        }
+    }
+
+    /** Return to eligible pending notifications or the underlying look without re-arming it. */
+    private fun releaseAlert() {
+        clearAlertSlot()
+        cycleActiveNotificationAlert(restore = true)
     }
 
     /**
@@ -1816,15 +1781,7 @@ class Store private constructor(private val app: Context) {
      */
     fun cancelAlert() {
         if (activeAlert == null && notifAlternationTask == null) return
-        alertExpiry?.let { main.removeCallbacks(it) }
-        alertExpiry = null
-        if (activeNotifAlerts.isEmpty()) {
-            releaseAlert()
-        } else {
-            stopNotifAlternation()
-            activeAlert = null
-            pushCurrent(arm = false)
-        }
+        releaseAlert()
     }
 
     /** Holds a look for as long as [pkg] is in the foreground. */
@@ -1917,8 +1874,6 @@ class Store private constructor(private val app: Context) {
      */
     fun stopPreview() {
         if (!alertIsPreview) return
-        alertExpiry?.let { main.removeCallbacks(it) }
-        alertExpiry = null
         // clears the test immediately, and does not hand ambient a fresh window on the way out
         releaseAlert()
     }
@@ -2038,6 +1993,7 @@ class Store private constructor(private val app: Context) {
             // Placing the phone face down is a deliberate action, like turning the screen off, so it
             // may open a new bounded ambient window. Leaving the gate never arms anything.
             refreshSuppression(armOnRelease = !wasFaceDown && nowFaceDown && _faceDownOnly.value)
+            if (nowFaceDown) refreshPersistentNotifications()
         }
     }
 
