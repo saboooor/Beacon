@@ -109,7 +109,7 @@ fun MediaCard(store: Store) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // Artwork thumbnail or music icon
-                if (media.artwork != null) {
+                if (media.artwork != null && !media.artwork.isRecycled) {
                     Image(
                         bitmap = media.artwork.asImageBitmap(),
                         contentDescription = media.title,

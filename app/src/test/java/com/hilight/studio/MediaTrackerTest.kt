@@ -41,6 +41,28 @@ class MediaTrackerTest {
     }
 
     @Test
+    fun `unreadable artwork discards partial pixels and never retries at full size`() {
+        var reads = 0
+        val colors = MediaTracker.sampleArtwork { size, pixels ->
+            reads++
+            assertEquals(48, size)
+            assertEquals(size * size, pixels.size)
+            pixels[0] = 0xffff0000.toInt()
+            throw IllegalStateException("Artwork no longer readable")
+        }
+        assertEquals(1, reads)
+        assertEquals(MediaTracker.fallbackLedColors(42), colors)
+        assertEquals(LED_COUNT, colors.size)
+    }
+
+    @Test
+    fun `readable thumbnails use the raw palette without brightness correction`() {
+        val dark = 0xff112233.toInt()
+        val colors = MediaTracker.sampleArtwork { _, pixels -> pixels.fill(dark) }
+        assertEquals(List(LED_COUNT) { dark }, colors)
+    }
+
+    @Test
     fun `extractLedColorsFromPixels extracts authentic dominant colors matching artwork`() {
         // Synthesize an album art with dominant Navy (#162032), Coral (#E05A47), and Gold (#F2C054)
         val navy = 0xFF162032.toInt()
