@@ -103,6 +103,19 @@ class NotificationAlternationTest {
     }
 
     @Test
+    fun `a bulk removal before and at the current turn keeps the next surviving key`() {
+        post("first", rule1)
+        post("keep", rule2)
+        post("current", rule1)
+        post("next", rule3)
+        post("current", rule1)
+        assertEquals("current", pending.select(open, false, false)?.notifKey)
+        assertTrue(pending.removeRules(setOf(rule1.id)))
+        assertEquals("next", pending.select(open, false, false)?.notifKey)
+        assertEquals("keep", pending.select(open, false, true)?.notifKey)
+    }
+
+    @Test
     fun `removing a rule clears multiple keys but keeps other apps pending`() {
         post("first", rule1)
         post("second", rule1)

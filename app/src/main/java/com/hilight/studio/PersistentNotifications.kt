@@ -19,13 +19,10 @@ internal class PersistentNotifications {
     fun removeRules(ids: Set<String>) = removeMatching { it.rule.id in ids }
 
     private fun removeMatching(matches: (Store.ActiveNotificationAlert) -> Boolean): Boolean {
-        val current = alerts.keys.elementAtOrNull(index)
+        val earlier = alerts.keys.take(index)
         if (!alerts.values.removeAll(matches)) return false
-        index = when {
-            alerts.isEmpty() -> 0
-            current in alerts -> alerts.keys.indexOf(current)
-            else -> index % alerts.size
-        }
+        // If the current key went away, its successor now follows the surviving earlier keys.
+        index = if (alerts.isEmpty()) 0 else earlier.count { it in alerts } % alerts.size
         return true
     }
 
