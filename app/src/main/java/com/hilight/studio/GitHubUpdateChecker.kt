@@ -101,22 +101,48 @@ internal object GitHubUpdateChecker {
         val major: Int,
         val minor: Int,
         val patch: Int,
+        val prerelease: List<String>,
     ) : Comparable<ReleaseVersion> {
-        val displayName: String = "$major.$minor.$patch"
+        val displayName: String = "$major.$minor.$patch" +
+            if (prerelease.isEmpty()) "" else prerelease.joinToString(".", prefix = "-")
 
-        override fun compareTo(other: ReleaseVersion): Int =
-            compareValuesBy(this, other, ReleaseVersion::major, ReleaseVersion::minor, ReleaseVersion::patch)
+        override fun compareTo(other: ReleaseVersion): Int {
+            val core = compareValuesBy(this, other, ReleaseVersion::major, ReleaseVersion::minor, ReleaseVersion::patch)
+            if (core != 0) return core
+            if (prerelease.isEmpty() || other.prerelease.isEmpty()) {
+                return prerelease.isEmpty().compareTo(other.prerelease.isEmpty())
+            }
+            for (index in 0 until minOf(prerelease.size, other.prerelease.size)) {
+                val left = prerelease[index]
+                val right = other.prerelease[index]
+                if (left == right) continue
+                val leftNumeric = left.all(Char::isDigit)
+                val rightNumeric = right.all(Char::isDigit)
+                if (leftNumeric != rightNumeric) return if (leftNumeric) -1 else 1
+                // Numeric identifiers have no leading zeroes. Compare without integer overflow.
+                if (leftNumeric && left.length != right.length) return left.length.compareTo(right.length)
+                return left.compareTo(right)
+            }
+            return prerelease.size.compareTo(other.prerelease.size)
+        }
 
         companion object {
+            private const val IDENTIFIERS = """[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*"""
             private val VERSION_TAG =
-                Regex("^v?(\\d+)\\.(\\d+)\\.(\\d+)(?:[-+][0-9A-Za-z.-]+)?$")
+                Regex("""^v?(\d+)\.(\d+)\.(\d+)(?:-($IDENTIFIERS))?(?:\+$IDENTIFIERS)?$""")
 
             fun parse(value: String): ReleaseVersion? {
                 val match = VERSION_TAG.matchEntire(value.trim()) ?: return null
+                // Beacon tags its normal numbered APKs vX.Y.Z-experimental. The installed
+                // versionName for those builds is X.Y.Z, while candidates include -rc.N.
+                val suffix = match.groupValues[4].removeSuffix("-experimental")
+                val prerelease = if (suffix.isEmpty() || suffix == "experimental") emptyList() else suffix.split('.')
+                if (prerelease.any { it.length > 1 && it.startsWith('0') && it.all(Char::isDigit) }) return null
                 return ReleaseVersion(
                     major = match.groupValues[1].toIntOrNull() ?: return null,
                     minor = match.groupValues[2].toIntOrNull() ?: return null,
                     patch = match.groupValues[3].toIntOrNull() ?: return null,
+                    prerelease = prerelease,
                 )
             }
         }

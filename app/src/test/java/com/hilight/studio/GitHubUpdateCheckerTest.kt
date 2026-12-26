@@ -90,6 +90,47 @@ class GitHubUpdateCheckerTest {
         )
     }
 
+    @Test
+    fun `release candidates compare numerically and display the selected suffix`() {
+        val result = GitHubUpdateChecker.resolve("1.0.15-rc.1", releases(
+            release("v1.0.15-rc.2"), release("v1.0.15-rc.10"), release("v1.0.15-rc.3"),
+        )) as UpdateCheckResult.Available
+        assertEquals("1.0.15-rc.10", result.release.versionName)
+        assertEquals("v1.0.15-rc.10", result.release.tagName)
+    }
+
+    @Test
+    fun `numbered and experimental releases outrank their own candidates`() {
+        for (tag in listOf("v1.0.15", "v1.0.15-experimental")) {
+            val published = releases(release("v1.0.15-rc.2"), release(tag))
+            val result = GitHubUpdateChecker.resolve("1.0.15-rc.1", published) as UpdateCheckResult.Available
+            assertEquals(tag, result.release.tagName)
+            assertEquals("1.0.15", result.release.versionName)
+            assertTrue(GitHubUpdateChecker.resolve("1.0.15", published) is UpdateCheckResult.Current)
+        }
+    }
+
+    @Test
+    fun `older candidates and build metadata do not trigger an update`() {
+        val result = GitHubUpdateChecker.resolve("1.0.15-rc.2", releases(
+            release("v1.0.15-rc.2+build.99"), release("v1.0.15-rc.1"), release("v1.0.15-beta.9"),
+            release("v1.0.15-rc.03"), release("v1.0.15-rc..9"),
+        ))
+        assertEquals(UpdateCheckResult.Current("1.0.15-rc.2"), result)
+    }
+
+    @Test
+    fun `candidate tags from the experimental release script keep their candidate number`() {
+        val published = releases(release("v1.0.15-rc.1-experimental"))
+        assertEquals(UpdateCheckResult.Current("1.0.15-rc.1"), GitHubUpdateChecker.resolve("1.0.15-rc.1", published))
+        val result = GitHubUpdateChecker.resolve("1.0.14", published) as UpdateCheckResult.Available
+        assertEquals("1.0.15-rc.1", result.release.versionName)
+        assertEquals(
+            "https://github.com/saboooor/Beacon/releases/tag/v1.0.15-rc.1-experimental",
+            result.release.pageUrl,
+        )
+    }
+
     private fun releases(vararg entries: String): String = entries.joinToString(
         prefix = "[",
         postfix = "]",
