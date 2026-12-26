@@ -255,6 +255,16 @@ class ConversationMatchTest {
     }
 
     @Test
+    fun `a known room cannot match a direct sender with its name when a shortcut is missing`() {
+        val room = convoRule(name = "Team").copy(conversationIsGroup = true)
+        val direct = notif(sender = "Team", title = "Team", shortcutId = "person")
+        assertNull(ConversationMatch.strength(room, direct))
+        assertNull(ConversationMatch.strength(room.copy(conversationKey = "group"), direct.copy(shortcutId = null)))
+        assertEquals(MatchStrength.NAME, ConversationMatch.strength(room, notif(conversationTitle = "Team")))
+        assertEquals(MatchStrength.NAME, ConversationMatch.strength(room, notif(title = "Team", isMessagingStyle = false)))
+    }
+
+    @Test
     fun `a group rule matches whoever speaks in it`() {
         val message = notif(sender = "Amit", conversationTitle = "Team Rocket", title = "Team Rocket")
         // includeGroups is about following a person into groups, so it must not gate a rule that

@@ -231,6 +231,9 @@ object ConversationMatch {
 
         // A rule naming the group itself fires for anything said in it.
         if (group.isNotEmpty() && group == want) return MatchStrength.NAME
+        // A known room cannot be identified by a person's name. Keep the title-only
+        // fallback for apps that supply neither a sender nor a group title.
+        if (rule.conversationIsGroup && (info.isGroup || !info.sender.isNullOrBlank())) return null
 
         // A rule naming a person fires for their one-to-one chat, and inside groups only when the
         // user asked for that — otherwise "green for Sujay" lights up for every group he is in.
