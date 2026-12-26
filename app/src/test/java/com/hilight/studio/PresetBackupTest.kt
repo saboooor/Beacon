@@ -26,12 +26,19 @@ class PresetBackupTest {
             decodePresetBackup(backup(old)))
     }
 
+    @Test fun `duplicate names cannot silently replace an earlier look in one import`() {
+        val other = Preset(custom.name, Ambient(pattern = Pattern.PULSE))
+        rejects(backup(custom.toJson(), other.toJson()))
+        val differentCase = other.copy(name = "evening")
+        assertEquals(listOf(custom, differentCase), decodePresetBackup(backup(custom.toJson(), differentCase.toJson())))
+    }
+
     @Test fun `one bad entry rejects the entire document`() {
         val malformed = listOf(
             JSONObject().put("name", "No look"),
             custom.toJson().put("name", "  "),
             custom.toJson().put("name", false),
-            custom.toJson().put("ambient", JSONObject()),
+            custom.toJson().put("name", "Other").put("ambient", JSONObject()),
         )
         for (entry in malformed) rejects(backup(custom.toJson(), entry))
     }
