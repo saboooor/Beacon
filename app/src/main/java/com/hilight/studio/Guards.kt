@@ -80,3 +80,24 @@ internal fun GuardState.outputSuppression(
     }
     return if (hasTransientAlert) effective.alertSuppression() else effective.suppression()
 }
+
+/**
+ * Changes to light output can be hidden by the higher-priority reason shown in Setup.
+ * A screen-on pause still allows notifications, and dimming never changes that reason.
+ */
+internal data class GuardEffects(
+    val ambient: Suppression?,
+    val alert: Suppression?,
+    val preview: Suppression?,
+    val dim: Float,
+)
+
+internal fun GuardState.effects(quietDimPct: Int) = GuardEffects(
+    ambient = suppression(),
+    alert = alertSuppression(),
+    preview = previewSuppressionReason(),
+    dim = quietBrightness(quietEnabled, quietDim, inQuietWindow, quietDimPct),
+)
+
+internal fun quietBrightness(enabled: Boolean, dim: Boolean, inWindow: Boolean, pct: Int): Float =
+    if (enabled && dim && inWindow) pct / 100f else 1f
