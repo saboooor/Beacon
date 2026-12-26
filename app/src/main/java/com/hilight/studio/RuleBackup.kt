@@ -68,7 +68,7 @@ internal object RuleBackup {
         pattern(o)
         booleans(o, "enabled", "randomColor", "onlyWhenScreenOff", "onlyWhenFaceDown",
             "includeGroups", "conversationIsGroup", "ignoreSilent", "repeatWhilePending")
-        if (o.has("useAppColor")) booleans(o, "useAppColor")
+        optionalBooleans(o, "stayUntilDismissed", "stopWhenUnlocked", "useAppColor", "appColor")
         number(o, "color", 0.0, 4294967295.0)
         number(o, "durationMs", 250.0, Limits.RULE_MAX_MS.toDouble())
         number(o, "speedMs", 100.0, 10_000.0)
@@ -97,6 +97,7 @@ internal object RuleBackup {
         number(o, "randomSaturation", 0.0, 1.0, integer = false)
         number(o, "rotateMs", 0.0, 10_000.0)
         booleans(o, "rainbowSpread", "randomPerLed", "randomSmooth")
+        optionalBooleans(o, "rotateFade")
     }
 
     private fun pattern(o: JSONObject) {
@@ -116,6 +117,11 @@ internal object RuleBackup {
 
     private fun booleans(o: JSONObject, vararg keys: String) {
         keys.forEach { require(o.get(it) is Boolean) }
+    }
+
+    // Older files can omit new flags. JSONObject.optBoolean would also accept strings.
+    private fun optionalBooleans(o: JSONObject, vararg keys: String) {
+        keys.forEach { if (o.has(it)) require(o.get(it) is Boolean) }
     }
 
     private fun number(o: JSONObject, key: String, min: Double, max: Double, integer: Boolean = true) =
