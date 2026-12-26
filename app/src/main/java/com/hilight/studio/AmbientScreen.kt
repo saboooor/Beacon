@@ -359,6 +359,27 @@ private fun TryAnEffectCard(store: Store) {
     }
 }
 
+internal data class PresetSaveTarget(val name: String, val replaces: Boolean)
+
+internal fun presetSaveTarget(
+    input: String,
+    presets: List<Preset>,
+    defaultName: (Int) -> String,
+): PresetSaveTarget {
+    val typed = input.trim()
+    if (typed.isNotEmpty()) return PresetSaveTarget(typed, presets.any { it.name == typed })
+
+    // Deleting a preset can leave the next numbered name occupied.
+    val used = presets.mapTo(mutableSetOf()) { it.name }
+    val first = presets.size + 1
+    for (index in first..(first + used.size)) {
+        val candidate = defaultName(index)
+        if (candidate !in used) return PresetSaveTarget(candidate, replaces = false)
+    }
+    // A translation without the number still needs explicit confirmation.
+    return PresetSaveTarget(defaultName(first), replaces = true)
+}
+
 /** Saved looks: apply with a tap, save the current one, and move them between devices as JSON. */
 @Composable
 private fun PresetsCard(store: Store) {
@@ -424,31 +445,41 @@ private fun PresetsCard(store: Store) {
     }
 
     if (naming) {
-        // An empty field falls back to a numbered name. Resolved here rather than in the store,
-        // because the store has no business holding a piece of copy in one language.
-        val fallbackName = stringResource(R.string.style_preset_default_name, presets.size + 1)
+        val resources = LocalResources.current
+        val target = presetSaveTarget(name, presets) { resources.getString(R.string.style_preset_default_name, it) }
+        var replacing by remember(target) { mutableStateOf(false) }
+        val dismiss = { if (replacing) replacing = false else naming = false }
         AlertDialog(
-            onDismissRequest = { naming = false },
+            onDismissRequest = dismiss,
             shape = MaterialTheme.shapes.extraLarge,
-            title = { Text(stringResource(R.string.style_name_this_look)) },
+            title = {
+                Text(stringResource(if (replacing) R.string.style_replace_title else R.string.style_name_this_look))
+            },
             text = {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.style_name_field)) },
-                )
+                if (replacing) {
+                    Text(stringResource(R.string.style_replace_message, target.name))
+                } else {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.style_name_field)) },
+                        placeholder = { Text(target.name) },
+                    )
+                }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    store.savePreset(name.trim().ifEmpty { fallbackName })
-                    naming = false
-                }) { ButtonLabel(stringResource(R.string.common_save)) }
+                    if (target.replaces && !replacing) {
+                        replacing = true
+                    } else {
+                        store.savePreset(target.name)
+                        naming = false
+                    }
+                }) { ButtonLabel(stringResource(if (replacing) R.string.style_replace else R.string.common_save)) }
             },
             dismissButton = {
-                TextButton(onClick = { naming = false }) {
-                    ButtonLabel(stringResource(R.string.common_cancel))
-                }
+                TextButton(onClick = dismiss) { ButtonLabel(stringResource(R.string.common_cancel)) }
             },
         )
     }

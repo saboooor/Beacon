@@ -67,6 +67,9 @@
     <string name="style_name_field">Name</string>
     <!-- Stands in when the name field is left empty. %1$d is the next free number, not a count. -->
     <string name="style_preset_default_name">Preset %1$d</string>
+    <string name="style_replace_title">Replace saved look?</string>
+    <string name="style_replace_message">A preset named “%1$s” already exists. Replace it with the current look?</string>
+    <string name="style_replace">Replace</string>
     <string name="style_paste_exported_presets">Paste exported presets</string>
     <!-- Label of the field an exported document is pasted into. The format's name, so it stays as it
          is in every language unless the translator has a local convention for it. -->
