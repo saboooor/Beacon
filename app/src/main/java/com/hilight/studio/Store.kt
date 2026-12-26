@@ -1065,6 +1065,7 @@ class Store private constructor(private val app: Context) {
 
     fun setRespectDnd(v: Boolean) {
         _respectDnd.value = v
+        if (deviceSignals.settings.value.chargingEnabled) refreshChargingState()
         prefs.edit().putBoolean("respectDnd", v).apply()
     }
 
@@ -1562,7 +1563,8 @@ class Store private constructor(private val app: Context) {
     /** The highest layer that should currently be showing: alert, else override, else charging, else media, else ambient. */
     fun pushCurrent(arm: Boolean = true) =
         send(
-            _enabled.value || (deviceSignals.settings.value.chargingEnabled && deviceSignals.settings.value.charging247 && _isCharging.value) || (_mediaSyncEnabled.value && (mediaTracker.currentMedia.value?.isPlaying == true)),
+            _enabled.value || chargingOverride != null ||
+                (_mediaSyncEnabled.value && mediaTracker.currentMedia.value?.isPlaying == true),
             activeAlert ?: foregroundOverride?.second ?: chargingOverride ?: mediaOverride,
             arm,
         )
@@ -1929,9 +1931,9 @@ class Store private constructor(private val app: Context) {
         _isCharging.value = plugged
 
         val sig = deviceSignals.settings.value
-        val shouldShow247 = (_enabled.value || sig.chargingEnabled) && sig.chargingEnabled && sig.charging247 && plugged
-
-        if (!shouldShow247) {
+        val dndBlocked = deviceSignals.shouldSuppressForDnd
+        if (_respectDnd.value && dndBlocked) cancelOwnedAlert(DeviceSignals.OWNER_CHARGING)
+        if (!sig.showContinuousCharging(plugged, _respectDnd.value, dndBlocked)) {
             if (chargingOverride != null) {
                 chargingOverride = null
                 pushCurrent(arm = false)
