@@ -152,19 +152,22 @@ class MediaTracker(
 
     private fun syncControllers(controllers: List<MediaController>?) {
         if (controllers == null) return
-        val currentPkgs = controllers.map { it.packageName }.toSet()
+        val byPackage = controllers.groupBy { it.packageName }
 
         // Unregister controllers that no longer exist in the system
         val deadControllers = mediaSources.filter { (pkg, src) ->
-            src.controller != null && pkg !in currentPkgs
+            src.controller != null && pkg !in byPackage
         }
         for (src in deadControllers.values) {
             retireController(src)
         }
 
-        // Add or update active controllers
-        for (controller in controllers) {
-            val pkg = controller.packageName
+        // One source owns one callback. A second, paused session from the same app
+        // must not displace a playing session simply because it appears later.
+        for ((pkg, sessions) in byPackage) {
+            val controller = sessions.singleOrNull() ?: sessions.firstOrNull {
+                isPlayingState(runCatching { it.playbackState?.state }.getOrNull())
+            } ?: sessions.first()
             val source = mediaSources.getOrPut(pkg) { TrackedMediaSource(pkg) }
 
             if (source.controller != controller || source.callback == null) {
@@ -212,13 +215,15 @@ class MediaTracker(
         }
     }
 
-    private fun updateFromController(source: TrackedMediaSource, controller: MediaController) {
-        val pbState = runCatching { controller.playbackState }.getOrNull()
-        val state = pbState?.state
-        val isPlaying = state == PlaybackState.STATE_PLAYING ||
+    private fun isPlayingState(state: Int?): Boolean =
+        state == PlaybackState.STATE_PLAYING ||
             state == PlaybackState.STATE_BUFFERING ||
             state == PlaybackState.STATE_FAST_FORWARDING ||
             state == PlaybackState.STATE_REWINDING
+
+    private fun updateFromController(source: TrackedMediaSource, controller: MediaController) {
+        val pbState = runCatching { controller.playbackState }.getOrNull()
+        val isPlaying = isPlayingState(pbState?.state)
 
         val meta = runCatching { controller.metadata }.getOrNull()
         val title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE)
@@ -287,7 +292,8 @@ class MediaTracker(
             extras.getString(Notification.EXTRA_TEMPLATE)?.contains("MediaStyle") == true ||
             notif.category == Notification.CATEGORY_TRANSPORT
 
-        if (!isMedia) return
+        // A repost can replace a media notification without a removal callback.
+        if (!isMedia) return onNotificationRemoved(sbn)
 
         val pkg = sbn.packageName
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
@@ -360,12 +366,7 @@ class MediaTracker(
 
         // If controller exists, its playbackState is authoritative
         val controllerState = runCatching { source.controller?.playbackState?.state }.getOrNull()
-        if (controllerState != null) {
-            notifIsPlaying = controllerState == PlaybackState.STATE_PLAYING ||
-                controllerState == PlaybackState.STATE_BUFFERING ||
-                controllerState == PlaybackState.STATE_FAST_FORWARDING ||
-                controllerState == PlaybackState.STATE_REWINDING
-        }
+        if (controllerState != null) notifIsPlaying = isPlayingState(controllerState)
 
         source.isPlaying = notifIsPlaying
         if (notifIsPlaying || source.lastActiveTime == 0L) {
