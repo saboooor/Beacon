@@ -1,5 +1,6 @@
 package com.hilight.studio
 
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -48,6 +49,27 @@ class ForegroundAppTrackerTest {
         }
 
         assertEquals("com.discord", tracker.currentPackage())
+    }
+
+    @Test
+    fun `refresh reuses only the same app and unchanged rule`() {
+        val rule = AppRule(AppRule.ANY_APP, "Any", trigger = Trigger.FOREGROUND, stableId = "one")
+        val held = ForegroundOverride("com.chat", rule, JSONObject())
+
+        assertTrue(held.matches("com.chat", rule.copy()))
+        assertFalse(held.matches("com.chat", rule.copy(pattern = Pattern.WAVE)))
+        assertFalse(held.matches("com.chat", rule.copy(stableId = "two")))
+        assertFalse(held.matches("com.other", rule))
+    }
+
+    @Test
+    fun `history reset prevents an old app resurfacing after access returns`() {
+        val tracker = ForegroundAppTracker()
+        tracker.accept("com.old", "Main", ForegroundLifecycle.RESUMED)
+        tracker.clear()
+        tracker.accept("com.new", "Main", ForegroundLifecycle.RESUMED)
+        tracker.accept("com.new", "Main", ForegroundLifecycle.PAUSED)
+        assertNull(tracker.currentPackage())
     }
 
     @Test

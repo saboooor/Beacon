@@ -1,5 +1,7 @@
 package com.hilight.studio
 
+import org.json.JSONObject
+
 /** Activity lifecycle signals retained from Android's usage-event history. */
 internal enum class ForegroundLifecycle { RESUMED, PAUSED }
 
@@ -28,6 +30,16 @@ internal class ForegroundAppTracker {
     fun currentPackage(): String? = resumed.values.lastOrNull()
 
     fun clear() = resumed.clear()
+}
+
+/** Reuse an alert (including its random colour) only while the actual app and rule both match. */
+internal class ForegroundOverride(
+    private val pkg: String,
+    private val rule: AppRule,
+    val alert: JSONObject,
+) {
+    fun matches(currentPkg: String, currentRule: AppRule): Boolean =
+        pkg == currentPkg && rule == currentRule
 }
 
 /** Work the one ongoing watcher service should perform. */
