@@ -495,7 +495,7 @@ class Store private constructor(private val app: Context) {
     private val _activeTransport = MutableStateFlow(Transport.ADB)
     val activeTransport: StateFlow<Transport> = _activeTransport.asStateFlow()
 
-    private var foregroundOverride: ForegroundOverride? = null
+    private var foregroundOverride: Pair<ForegroundMatch, JSONObject>? = null
 
     /**
      * The notification alert still meant to be on the array, if any.
@@ -757,7 +757,7 @@ class Store private constructor(private val app: Context) {
         }
         val output = PendingOutput(
             enabled = _enabled.value,
-            alert = activeAlert ?: foregroundOverride?.alert,
+            alert = activeAlert ?: foregroundOverride?.second,
             arm = false,
             manualBlackClearRequestId = pendingManualBlackClearRequestId,
         )
@@ -1562,7 +1562,7 @@ class Store private constructor(private val app: Context) {
     fun pushCurrent(arm: Boolean = true) =
         send(
             _enabled.value || (deviceSignals.settings.value.chargingEnabled && deviceSignals.settings.value.charging247 && _isCharging.value) || (_mediaSyncEnabled.value && (mediaTracker.currentMedia.value?.isPlaying == true)),
-            activeAlert ?: foregroundOverride?.alert ?: chargingOverride ?: mediaOverride,
+            activeAlert ?: foregroundOverride?.second ?: chargingOverride ?: mediaOverride,
             arm,
         )
 
@@ -1834,15 +1834,15 @@ class Store private constructor(private val app: Context) {
             pushCurrent(arm = false)
             return
         }
-        if (foregroundOverride?.matches(pkg, rule) == true) return
+        val match = ForegroundMatch(pkg, rule)
+        if (foregroundOverride?.first == match) return
         val color = if (rule.randomColor) randomColor() else rule.color
-        val alert = Bridge.lookAlertJson(
+        foregroundOverride = match to Bridge.lookAlertJson(
             id = Bridge.nextAlertId(),
             look = rule.effectiveLook(color),
             durationMs = 0,                 // hold until cleared
             source = AlertSource.FOREGROUND,
         )
-        foregroundOverride = ForegroundOverride(pkg, rule, alert)
         pushCurrent(arm = false)       // opening an app must not extend the ambient window either
     }
 
@@ -2749,7 +2749,7 @@ class Store private constructor(private val app: Context) {
         if (pendingHandoff == null) {
             pendingHandoff = PendingOutput(
                 enabled = _enabled.value,
-                alert = activeAlert ?: foregroundOverride?.alert,
+                alert = activeAlert ?: foregroundOverride?.second,
                 arm = false,
                 manualBlackClearRequestId = pendingManualBlackClearRequestId,
             )
@@ -3162,7 +3162,7 @@ class Store private constructor(private val app: Context) {
         if (pendingHandoff == null) {
             pendingHandoff = PendingOutput(
                 enabled = _enabled.value,
-                alert = activeAlert ?: foregroundOverride?.alert,
+                alert = activeAlert ?: foregroundOverride?.second,
                 arm = false,
                 manualBlackClearRequestId = pendingManualBlackClearRequestId,
             )

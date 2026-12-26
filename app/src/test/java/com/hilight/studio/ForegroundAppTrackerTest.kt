@@ -1,8 +1,8 @@
 package com.hilight.studio
 
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -54,12 +54,12 @@ class ForegroundAppTrackerTest {
     @Test
     fun `refresh reuses only the same app and unchanged rule`() {
         val rule = AppRule(AppRule.ANY_APP, "Any", trigger = Trigger.FOREGROUND, stableId = "one")
-        val held = ForegroundOverride("com.chat", rule, JSONObject())
+        val held = ForegroundMatch("com.chat", rule)
 
-        assertTrue(held.matches("com.chat", rule.copy()))
-        assertFalse(held.matches("com.chat", rule.copy(pattern = Pattern.WAVE)))
-        assertFalse(held.matches("com.chat", rule.copy(stableId = "two")))
-        assertFalse(held.matches("com.other", rule))
+        assertEquals(held, ForegroundMatch("com.chat", rule.copy()))
+        assertNotEquals(held, ForegroundMatch("com.chat", rule.copy(pattern = Pattern.WAVE)))
+        assertNotEquals(held, ForegroundMatch("com.chat", rule.copy(stableId = "two")))
+        assertNotEquals(held, ForegroundMatch("com.other", rule))
     }
 
     @Test
