@@ -11,14 +11,11 @@
 -->
 <resources>
 
-    <!-- Tabs. Kept to two or three characters each: four of them share the width of the screen. -->
-    <!-- "Live" -->
-    <string name="tab_live">ライブ</string>
     <!-- "Style" -->
     <string name="tab_style">スタイル</string>
     <!-- "Apps" -->
     <string name="tab_apps">アプリ</string>
-    <!-- "Setup" -->
+    <!-- "Settings" -->
     <string name="tab_setup">設定</string>
 
     <!-- Patterns -->
@@ -55,7 +52,7 @@
     <!-- "Radar" -->
     <string name="pattern_radar">レーダー</string>
     <!-- "Converge" -->
-    <string name="pattern_converge">コンバージ</string>
+    <string name="pattern_converge">中央へ集合</string>
     <!-- "Glitch" -->
     <string name="pattern_glitch">グリッチ</string>
     <!-- "Random colours" -->
@@ -65,17 +62,17 @@
 
     <!-- What one cycle of each pattern means -->
     <!-- "One full breath: dim up to full, back down." -->
-    <string name="cycle_breathe">ひと呼吸分です。暗い状態から最大まで明るくなり、また暗くなります。</string>
+    <string name="cycle_breathe">暗い状態から最大まで明るくなり、また暗くなるひと呼吸分です。</string>
     <!-- "One on-off pair — lit for the first half." -->
-    <string name="cycle_blink">点灯と消灯の 1 組です。前半が点灯です。</string>
+    <string name="cycle_blink">前半が点灯する、点灯と消灯の 1 組です。</string>
     <!-- "One flash: snap to full, then fade away." -->
     <string name="cycle_pulse">1 回の閃光です。一気に最大まで明るくなり、そのまま消えていきます。</string>
     <!-- "One lap of a single lit LED around all eight." -->
     <string name="cycle_chase">点灯した 1 個の LED が 8 個を 1 周します。</string>
     <!-- "One lap of the comet head, its tail trailing 3 LEDs." -->
     <string name="cycle_comet">コメットの先頭が 1 周します。尾は LED 3 個分です。</string>
-    <!-- "One wave travelling once across the array." -->
-    <string name="cycle_wave">波が LED アレイを 1 回横切ります。</string>
+    <!-- "One wave travelling once across the lights." -->
+    <string name="cycle_wave">波が LED を 1 回横切ります。</string>
     <!-- "One trip through every hue, back to the start." -->
     <string name="cycle_rainbow">すべての色相を一巡して元に戻ります。</string>
     <!-- "One progressive fill from 1 to 8 LEDs, then resets." -->
@@ -86,8 +83,8 @@
     <string name="cycle_heartbeat">トントンと 2 回連続で拍動し、余韻を残して消えます。</string>
     <!-- "One back-and-forth bounce across the LEDs." -->
     <string name="cycle_bounce">光が LED の端から端まで往復します。</string>
-    <!-- "One smooth rotational radar sweep around the array." -->
-    <string name="cycle_radar">レーダーの光がアレイを滑らかに 1 周スイープします。</string>
+    <!-- "One smooth rotational radar sweep around the lights." -->
+    <string name="cycle_radar">レーダーの光が LED を滑らかに 1 周スイープします。</string>
     <!-- "Two beams collide at the centre and burst outwards." -->
     <string name="cycle_converge">両端から光が集まって衝突し、外側へ広がります。</string>
     <!-- "Erratic digital micro-sparks and cybernetic flickers." -->
@@ -95,7 +92,7 @@
 
     <!-- Why the array is being held dark -->
     <!-- "Quiet hours" -->
-    <string name="suppression_quiet_hours">サイレント時間</string>
+    <string name="suppression_quiet_hours">消灯する時間帯</string>
     <!-- "Test blocked: %1$s" -->
     <string name="test_blocked_by_guard">テストは実行できません：%1$s</string>
     <!-- "Low battery" -->
@@ -109,8 +106,8 @@
 
     <!-- Shared first-use warning and live sensor states for both face-down entry points. -->
     <string name="face_down_notice_title">テストが必要です — 注意して使用してください</string>
-    <string name="face_down_notice_body">端末によって位置センサーの動作が異なります。このオプションの使用中は、端末の向きを確認し続けるため、HiLight の低優先度の通知が表示されます。センサーを使用できない場合や読み取りが古くなった場合、HiLight は完全に消灯したままです。</string>
-    <string name="face_down_caution">テストが必要です — 注意して使用してください。端末の向きを監視している間は、HiLight の低優先度の通知が表示されます。</string>
+    <string name="face_down_notice_body">端末によって位置センサーの動作が異なります。このオプションの使用中は、端末の向きを確認し続けるため、Beacon の低優先度の通知が表示されます。センサーを使用できない場合や読み取りが古くなった場合、Beacon は完全に消灯したままです。</string>
+    <string name="face_down_caution">試験的な機能で、端末の向きを監視している間は Beacon の低優先度の通知が表示されます。</string>
     <string name="face_down_no_sensor">使用できる位置センサーがないため、このオプションは有効にできません。</string>
     <string name="face_down_status_label">端末の向き</string>
     <string name="face_down_state_inactive">停止中</string>
@@ -154,7 +151,7 @@
     <string name="common_save">保存</string>
     <!-- "Close" -->
     <string name="common_close">閉じる</string>
-    <!-- "Setup" -->
+    <!-- "Settings" -->
     <string name="common_setup">設定</string>
     <!-- "Edit" -->
     <string name="common_edit">編集</string>
@@ -174,7 +171,7 @@
     <!-- "%1$d%%" -->
     <string name="common_percent">%1$d%%</string>
 
-    <!-- Said of a phone HiLight has no drawing for, in place of a model name -->
+    <!-- Said of a phone Beacon has no drawing for, in place of a model name -->
     <!-- "this device" -->
     <string name="device_generic">この端末</string>
 

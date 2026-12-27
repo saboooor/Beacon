@@ -41,7 +41,7 @@ class ChargingControlsTest {
         }
 
         val continuous = compose.onNodeWithText("Show 24/7 while charging")
-        val perLed = compose.onNodeWithText("Per-LED charging colors")
+        val perLed = compose.onNodeWithText("Per-LED charging colours")
         val style = compose.onNodeWithText("Charging style")
         style.assertExists()
         continuous.performClick()

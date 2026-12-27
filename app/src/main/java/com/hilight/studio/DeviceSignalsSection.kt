@@ -84,7 +84,7 @@ fun DeviceSignalsSection(store: Store) {
             ) { stringResource(R.string.common_percent, it.roundToInt()) }
         }
         ToggleRow(
-            stringResource(R.string.device_signals_low_battery), settings.lowBatteryEnabled,
+            stringResource(R.string.device_signals_low_battery, LOW_BATTERY_PERCENT), settings.lowBatteryEnabled,
             trailing = {
                 test(DeviceSignals.OWNER_LOW_BATTERY, DeviceSignals.LOW_BATTERY_DURATION_MS) { lowBatteryLook }
             },

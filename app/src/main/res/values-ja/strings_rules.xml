@@ -29,8 +29,8 @@
     <!-- The screen itself -->
     <!-- "Per-app rules" -->
     <string name="rules_section_title">アプリ別ルール</string>
-    <!-- "Choose an app, then what HiLight does when it notifies you — or while it is open." -->
-    <string name="rules_intro_apps">アプリを選び、そのアプリから通知が届いたとき、またはアプリ表示中に HiLight が何をするかを設定します。</string>
+    <!-- "Choose an app, then what Beacon does when it notifies you — or while it is open." -->
+    <string name="rules_intro_apps">アプリを選び、そのアプリから通知が届いたとき、またはアプリ表示中に Beacon が何をするかを設定します。</string>
     <!-- "Messaging apps go one step further: a colour for a single contact or chat." -->
     <string name="rules_intro_messaging">メッセージアプリではもう一歩進んで、特定の連絡先やチャットだけに色を設定できます。</string>
     <!-- "Notification brightness boost" -->
@@ -45,8 +45,7 @@
          short pair is simply the shorter rendering of the same two words. -->
     <!-- "%1$s · %2$s" -->
     <string name="rules_card_summary">%1$s · %2$s</string>
-    <!-- "Random colour" — the same wording as pattern_random, which the summary line sits beside -->
-    <string name="rules_random_colour">ランダムな色</string>
+
     <!-- "on notification" -->
     <string name="rules_trigger_notification_short">通知時</string>
     <!-- "while open" -->
@@ -64,7 +63,7 @@
     <!-- "Groups too" -->
     <string name="rules_badge_groups_too">グループも</string>
 
-    <!-- The app picker. "Any app" is HiLight's own name for the catch-all, so すべてのアプリ rather
+    <!-- The app picker. "Any app" is Beacon’s own name for the catch-all, so すべてのアプリ rather
          than 任意のアプリ, which would collide with 任意 as used for "optional". -->
     <!-- "Choose an app" -->
     <string name="rules_picker_title">アプリを選択</string>
@@ -84,8 +83,7 @@
     <string name="rules_trigger_notification">通知時</string>
     <!-- "While open" — the same wording setup_usage_body quotes as 「アプリ表示中」ルール -->
     <string name="rules_trigger_foreground">アプリ表示中</string>
-    <!-- "Each app can have one notification rule and one while-open rule." -->
-    <string name="rules_trigger_pair_hint">アプリごとに通知時ルールと表示中ルールを 1 つずつ設定できます。</string>
+
     <!-- "This app already has notification and while-open rules." -->
     <string name="rules_both_triggers_exist">このアプリには通知時と表示中のルールがすでにあります。</string>
     <!-- "Copy settings to another app" -->
@@ -99,11 +97,9 @@
     <!-- "Also when they post in a group" — a toggle label beside a switch, so the subject is carried
          by the hint below rather than spelled out here -->
     <string name="rules_include_groups">グループでの発言も対象にする</string>
-    <!-- "Left off, only their own chat lights this colour, so the group chatter they are part of stays
-         dark." -->
-    <string name="rules_include_groups_hint">オフのままにすると、その相手との個別チャットだけがこの色で点灯し、参加しているグループチャットは消灯したままになります。</string>
-    <!-- "Only if it mentions (optional)" — the field's own label, so 「この語」 is the word typed into it -->
-    <string name="rules_keyword_label">この語を含む場合のみ（任意）</string>
+
+    <!-- "Only with this phrase (optional)" -->
+    <string name="rules_keyword_label">この語句を含む場合のみ（任意）</string>
     <!-- "Only when the screen is off" -->
     <string name="rules_only_screen_off">画面消灯時のみ</string>
     <!-- "Stay on until dismissed" -->
@@ -140,11 +136,6 @@
          back down at any time." -->
     <string name="rules_duration_warn_second_body">通知の多いアプリでは頻繁に発動するため、LED がほとんどの時間点灯したままになることがあります。設定はいつでも戻せます。</string>
 
-    <!-- Last thing read before Save, when the edit would land on top of another rule -->
-    <!-- "An existing rule for this app already covers that, and saving will replace its settings with
-         these." -->
-    <string name="rules_replace_warning">このアプリには同じ対象の既存のルールがすでにあり、保存するとその設定がこの内容に置き換わります。</string>
-
     <!--
         What a per-chat rule matches on, and the repair for a chat id that has gone stale.
 
@@ -155,16 +146,14 @@
     -->
     <!-- "Matched by chat id, which survives the chat being renamed." -->
     <string name="rules_match_by_id">チャット ID で一致するため、チャットの名前が変わっても一致し続けます。</string>
-    <!-- "The stored chat id is dropped when you save, and a fresh one is learned the next time that
-         chat messages." -->
-    <string name="rules_match_id_dropped">保存すると保存済みのチャット ID を削除し、そのチャットから次にメッセージが届いたときに新しい ID を取得します。</string>
+    <!-- "Saving drops the stored chat id; a new one is learned from the next message." -->
+    <string name="rules_match_id_dropped">保存するとチャット ID を削除し、次のメッセージで新しい ID を取得します。</string>
     <!-- "Matched by name, so renaming the chat in %1$s can stop it matching." -->
     <string name="rules_match_by_name">名前で一致するため、%1$s でチャットの名前を変更すると一致しなくなることがあります。</string>
     <!-- "Re-learn this chat" -->
     <string name="rules_relearn_chat">このチャットを再取得</string>
-    <!-- "Forgets the stored chat id and matches on the name instead, taking up the new id the next time
-         that chat messages — the repair for an id changed by a reinstall or a restored backup." -->
-    <string name="rules_relearn_hint">保存済みのチャット ID を削除して名前で一致するようにし、そのチャットから次にメッセージが届いたときに新しい ID を取得します。再インストールやバックアップの復元で ID が変わった場合の修復手段です。</string>
+    <!-- "Use this when a reinstall or restore changed the chat id." -->
+    <string name="rules_relearn_hint">再インストールや復元でチャット ID が変わったときに使います。</string>
 
     <!-- Whole app or one chat, asked before the editor opens. %1$s is the app. -->
     <!-- "What should this rule cover?" -->
@@ -175,8 +164,8 @@
     <string name="chat_scope_whole_app_hint">すべてのチャット、すべての送信者が対象です。</string>
     <!-- "One contact or chat" -->
     <string name="chat_scope_one_chat">特定の連絡先またはチャット</string>
-    <!-- "A colour for them alone, chosen from the chats HiLight has seen." -->
-    <string name="chat_scope_one_chat_hint">その相手だけに色を設定します。HiLight が検出したチャットから選べます。</string>
+    <!-- "A colour for them alone, chosen from the chats Beacon has seen." -->
+    <string name="chat_scope_one_chat_hint">Beacon が検出したチャットから選んだ相手だけに色を設定します。</string>
 
     <!-- The chat picker. %1$s is the app throughout. "Seen" is 検出した rather than 見た, and stays
          distinct from the setup screen's 記憶した, which is what the list does with them afterwards. -->
@@ -184,10 +173,10 @@
     <string name="chat_picker_title">チャットを選択</string>
     <!-- "Which chat in %1$s this rule watches." -->
     <string name="chat_picker_intro">このルールが監視する %1$s のチャットを選びます。</string>
-    <!-- "Chats HiLight has seen, newest first." -->
-    <string name="chat_seen_list_header">HiLight が検出したチャットを新しい順に表示しています。</string>
-    <!-- "No chats to list yet: HiLight has not seen a message from %1$s." -->
-    <string name="chat_no_chats_yet">表示できるチャットはまだありません。HiLight は %1$s からのメッセージを検出していません。</string>
+    <!-- "Chats Beacon has seen, newest first." -->
+    <string name="chat_seen_list_header">Beacon が検出したチャットを新しい順に表示しています。</string>
+    <!-- "No chats to list yet: Beacon has not seen a message from %1$s." -->
+    <string name="chat_no_chats_yet">Beacon は %1$s からのメッセージをまだ検出していないため、表示できるチャットはありません。</string>
     <!-- "Group" — a pill beside a chat name, so there is no shorter form to take -->
     <string name="chat_badge_group">グループ</string>
     <!-- "Last message %1$s" -->
@@ -196,14 +185,12 @@
     <!-- The two paths that work before anything has been learned -->
     <!-- "Learn the next message" -->
     <string name="chat_learn_next">次のメッセージから取得</string>
-    <!-- "The surest way. The name comes from a real notification, so it is exactly what HiLight
-         compares against later." -->
-    <string name="chat_learn_next_hint">最も確実な方法です。実際の通知から名前を取得するため、HiLight が後で比較する文字列とまったく同じになります。</string>
+    <!-- "Most reliable: uses the name from a real notification." -->
+    <string name="chat_learn_next_hint">最も確実で、実際の通知の名前を使います。</string>
     <!-- "Pick from contacts" -->
     <string name="chat_pick_contact">連絡先から選択</string>
-    <!-- "Opens the system picker, so HiLight reads only the contact you tap and never your address
-         book. If the app shows a different name for them, the rule can miss." -->
-    <string name="chat_pick_contact_hint">システムの選択画面を開きます。HiLight はタップした連絡先だけを読み取り、アドレス帳全体を読み取ることはありません。アプリ側で別の名前が表示されている場合、ルールが一致しないことがあります。</string>
+    <!-- "Reads only the contact you tap, and misses if the app shows another name." -->
+    <string name="chat_pick_contact_hint">タップした連絡先だけを読み取りますが、アプリでの表示名が違うと一致しません。</string>
 
     <!-- Waiting for a message to arrive, and the chat that arrived. %1$s is the app, then the chat. -->
     <!-- "Listening" — a pill, and the sentence under it says what is being waited for -->
@@ -231,20 +218,18 @@
          pill says plainly that the wait cannot happen. -->
     <!-- "Not listening" -->
     <string name="chat_not_listening">待機できません</string>
-    <!-- "HiLight cannot watch for the next message yet." -->
-    <string name="chat_no_access_title">HiLight はまだ次のメッセージを待てません。</string>
-    <!-- "Without notification access HiLight sees no notifications at all, and Android withdraws that
-         access on its own once an app has gone unused for a while." -->
-    <string name="chat_no_access_body">通知へのアクセスがないと、HiLight は通知をまったく受け取れません。また Android は、アプリが一定期間使われないとこのアクセスを自動的に取り消します。</string>
+    <!-- "Beacon cannot watch for the next message yet." -->
+    <string name="chat_no_access_title">Beacon はまだ次のメッセージを待てません。</string>
+    <!-- "Beacon sees no notifications without notification access." -->
+    <string name="chat_no_access_body">通知へのアクセスがないと、Beacon は通知を受け取れません。</string>
     <!-- "Open notification access" -->
     <string name="chat_open_notification_access">通知へのアクセスを開く</string>
 
     <!-- Told when a chat or a contact cannot be turned into a rule at all -->
-    <!-- "That contact had no name to read. Try one of the other two ways." -->
-    <string name="chat_contact_no_name">その連絡先から読み取れる名前がありませんでした。他の 2 つの方法を試してください。</string>
-    <!-- "That chat has no name HiLight can compare and no stable id either, so a rule for it could
-         never fire. A rule for the whole app still works." -->
-    <string name="chat_unusable">そのチャットには HiLight が比較できる名前も固定のチャット ID もないため、ルールを作っても発動しません。アプリ全体を対象にするルールなら動作します。</string>
+    <!-- "That contact has no name, so try another way." -->
+    <string name="chat_contact_no_name">その連絡先には名前がないため、別の方法を試してください。</string>
+    <!-- "This chat has no name or id to match, so only a whole-app rule works." -->
+    <string name="chat_unusable">このチャットには一致に使える名前も ID もないため、アプリ全体のルールのみ使えます。</string>
 
     <!--
         How long ago a chat last spoke, or a rule last matched.
@@ -283,12 +268,11 @@
     </plurals>
 
     <!-- プライバシー アクティビティ ルール -->
-    <string name="privacy_section_title">プライバシー アクティビティ</string>
-    <string name="privacy_intro">Android がマイクまたはカメラの使用中を示している間、HiLight を動作させます。</string>
-    <string name="privacy_default_summary">初期設定では 10 秒点灯、10 秒休止を繰り返し、使用が終了した時点または最大 1 分で停止します。アニメーション、色、時間は変更できます。</string>
-    <string name="privacy_add">プライバシー アクティビティを追加</string>
-    <string name="privacy_add_for_app">このアプリのプライバシー アクティビティを追加</string>
-    <string name="privacy_choose_activity">アクティビティを選択</string>
+    <string name="privacy_section_title">マイクとカメラ</string>
+
+    <string name="privacy_add">マイク・カメラの点灯を追加</string>
+    <string name="privacy_add_for_app">このアプリのマイク・カメラの点灯を追加</string>
+    <string name="privacy_choose_activity">マイクとカメラのどちらですか</string>
     <string name="privacy_microphone">マイク</string>
     <string name="privacy_camera">カメラ</string>
     <string name="privacy_microphone_active">マイク使用中</string>
@@ -296,36 +280,36 @@
     <string name="privacy_microphone_hint">アプリが音声を録音している間に通知します。</string>
     <string name="privacy_camera_hint">アプリがカメラを使用している間に通知します。</string>
     <string name="privacy_card_summary">%1$s点灯 · %2$s休止</string>
-    <string name="privacy_observation_note">HiLight は権限付きレンダラーで Android の使用中シグナルを監視します。録音や映像の内容は読み取りません。</string>
+    <string name="privacy_observation_note">Beacon は Android のプライバシー表示を利用し、録音や映像は読み取りません。</string>
     <string name="privacy_light_time">点灯時間</string>
     <string name="privacy_allow_long_light">30 秒を超える点灯を許可</string>
     <string name="privacy_long_warn_first_title">30 秒より長く点灯しますか</string>
-    <string name="privacy_long_warn_first_body">1 分間の通知時間の大部分で LED アレイが動作します。短い点灯時間と十分な休止時間を推奨します。</string>
+    <string name="privacy_long_warn_first_body">1 分間の通知時間の大部分で LED が動作します。短い点灯時間と十分な休止時間を推奨します。</string>
     <string name="privacy_long_warn_second_title">長い点灯時間を使用しますか</string>
     <string name="privacy_long_warn_second_body">このハードウェアでの長時間の連続使用は検証されていません。最大 1 分の制限は引き続き適用されます。</string>
     <string name="privacy_cooldown">休止時間</string>
     <string name="privacy_cooldown_recommendation">10〜20 秒の休止を推奨します。</string>
-    <string name="privacy_cooldown_short_warning">10 秒未満では LED アレイの休止が短すぎます。10〜20 秒を推奨します。</string>
+    <string name="privacy_cooldown_short_warning">10 秒未満の休止は短すぎるため、10〜20 秒を推奨します。</string>
     <string name="privacy_replace_warning">保存すると、このアクティビティとアプリの既存のルールが置き換えられます。</string>
 
-    <string name="privacy_one_minute_cap">カメラまたはマイクの使用が終了するとすぐに停止し、連続使用は最大 1 分で停止します。動画の録画前に、撮影画面を開いただけで反応する場合があります。録画ボタンの操作は検出しません。</string>
+    <string name="privacy_one_minute_cap">使用終了時または 1 分後に停止し、録画前の撮影画面でも反応することがあります。</string>
     <string name="rules_export">ルールを書き出す</string>
     <string name="rules_import">ルールを読み込む</string>
-    <string name="rules_backup_privacy">このファイルにはルールに保存されたアプリ名、連絡先・チャット名、チャットID、キーワード条件が含まれます。通知履歴は含まれません。個人情報として保管してください。書き出しますか？</string>
+    <string name="rules_backup_privacy">このファイルにはルールに保存されたアプリ名、連絡先・チャット名、チャットID、キーワード条件が含まれます。通知履歴は含まれません。マイクとカメラのルールは含まれません。個人情報として保管してください。書き出しますか？</string>
     <string name="rules_backup_exported">ルールを書き出しました。ファイルを安全に保管してください。</string>
-    <string name="rules_backup_failed">バックアップを完了できませんでした。対応する1 MB以下のルールファイルか確認してください。既存のルールは上書きされません。同じIDで設定が異なる場合は先に解決してください。</string>
+    <string name="rules_backup_failed">バックアップに失敗したため、1 MB 以下の有効な Beacon ルールファイルか確認してください。</string>
     <plurals name="rules_import_confirm">
         <item quantity="other">%1$d件のルールを読み込みますか？既存のルールは変更されません。同一のルールはスキップされ、内容が異なる場合は保存済みのルールを残します。有効状態と一致条件も復元されます。</item>
     </plurals>
-    <string name="rules_import_done">%1$d件を追加し、既存の%2$d件をスキップしました。</string>
+
     <string name="rules_group">%1$s · %2$d件のルール</string>
     <string name="rules_move_up">上へ</string>
     <string name="rules_move_down">下へ</string>
-    <string name="rules_priority_hint">同じアプリに複数のルールを追加して並べ替えられます。会話、キーワード、アプリ全体の順で一致を確認し、同じ優先度では上のルールを使用します。</string>
+    <string name="rules_priority_hint">チャット、キーワード、アプリ全体の順に一致し、同じ順位では上のルールが優先されます。</string>
     <string name="rules_app_color">アプリアイコンの色を使う</string>
-    <string name="rules_app_color_hint">通知元アプリのアイコンの色を使います。取得できない場合は保存した色を使います。手動で色を選ぶと無効になります。</string>
-    <string name="rules_repeat_sleep_hint">スリープ中はAndroidによりリマインダーが遅れる場合があります。アプリの動作再開時に期限を過ぎたリマインダーを1回再生します。遅れた分をまとめて再生することはありません。</string>
-    <string name="rules_repeat_pulse_hint">リマインダーの点灯時間です。消灯時間を80%以上確保するため、長い点灯では最短間隔も長くなります。</string>
+    <string name="rules_app_color_hint">アプリのアイコンの色を使い、取得できない場合は保存した色を使います。</string>
+    <string name="rules_repeat_sleep_hint">スリープ中はリマインダーが遅れることがありますが、遅れた分をまとめて再生することはありません。</string>
+    <string name="rules_repeat_pulse_hint">長く点灯するほど点灯間隔を延ばし、消灯時間を 80% 以上に保ちます。</string>
     <string name="rules_keyword_summary">テキストに含む: %1$s</string>
     <plurals name="rules_import_conflicts">
         <item quantity="other">バックアップと内容が異なる%1$d件は保存済みのルールを残しました：%2$s</item>
