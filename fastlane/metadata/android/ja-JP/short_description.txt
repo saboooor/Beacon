@@ -1,1 +1,1 @@
-対応する Pixel 11 Pro の HiLight LED アレイを制御
+Pixel 11 Pro シリーズの背面 LED を、通知や音楽、充電に合わせてカスタマイズ。

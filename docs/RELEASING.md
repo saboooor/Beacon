@@ -1,50 +1,42 @@
-# Releasing HiLight Studio
+# Releasing Beacon
 
-GitHub releases are experimental prereleases signed with HiLight Studio's permanent release
-certificate.
+Both editions come from the `beacon` branch. The GitHub APK uses `ca.saboor.beacon`.
+The [Play edition](PLAY_STORE_RELEASES.md) uses `ca.saboor.beacon.play` and separate storage.
 
-Keep signing files, passwords, and APKs out of Git. Android installs an update only when both APKs use
-the same application ID and signing identity.
+## Before signing
 
-1. Update `versionCode` and `versionName` in `app/build.gradle.kts`.
-2. Add the user-visible changes to `CHANGELOG.md`.
-3. Run the release checks:
+1. Bump `versionCode` and `versionName` in `app/build.gradle.kts`. Update `CHANGELOG.md`.
+   For Play, add notes for that code in both Fastlane locales.
+2. Use JDK 21, Android SDK platform 37.0 and the SDK command-line tools. In a clean checkout, run
 
-   ```bash
-   ./gradlew --no-daemon :app:testDebugUnitTest :app:build :app:lint
+   ```sh
+   ./gradlew --no-daemon :app:testGithubDebugUnitTest :app:testPlayDebugUnitTest :app:build :app:lint :app:lintPlayDebug :app:bundlePlayRelease
+   ./scripts/build-helper.sh
+   ./scripts/check-distributions.sh
    ```
 
-4. On the maintainer Mac, build the optimized APK with the permanent keystore and passwords already
-   saved by Android Studio in macOS Keychain:
+   Check the lint reports for each flavor and review both merged manifests. A successful unsigned
+   build verifies packaging. It cannot establish whether a signed app will update an existing install.
+3. Configure the intended signing identity. Copy `scripts/signing.local.env.example` to the
+   ignored `scripts/signing.local.env` or point `HILIGHT_SIGNING_CONFIG` at a private file outside
+   the repository. Set the keystore location, alias and expected certificate SHA-256. Provide
+   `HILIGHT_STORE_PASSWORD` and `HILIGHT_KEY_PASSWORD` via the environment or the configured
+   macOS Keychain accounts. Keep passwords, key files and artifacts out of Git and logs.
+   Gradle also accepts the ignored `key.properties`, whose values take precedence over the environment.
 
-   ```bash
-   hilight-release
-   ```
+## GitHub APK
 
-   The script retrieves both passwords without printing them, passes them only to a no-daemon Gradle
-   process, rejects an unsigned or differently signed APK, and copies the verified artifact to
-   `~/Library/Application Support/HiLight Studio/releases/v<version>/`. To install the verified APK
-   after building, add `--device <serial>`; installation then uses Android CLI delta deployment.
-   Run the command from the HiLight checkout being released. The repository copy remains available
-   as `./scripts/build-signed-release.sh` if the global helper is not installed.
+Run `./scripts/build-signed-release.sh` from the checkout being released. It disables the Gradle
+configuration cache for signing, verifies the package and certificate, and prints the artifact’s
+SHA-256. The verified APK goes to `app/release/v<version>/` unless `HILIGHT_RELEASE_OUTPUT_DIR`
+overrides the output root. A file ending in `-unsigned.apk` is never an update artifact.
 
-   A different machine can still provide an ignored `key.properties` file or the
-   `HILIGHT_STORE_FILE`, `HILIGHT_STORE_PASSWORD`, `HILIGHT_KEY_ALIAS`, and
-   `HILIGHT_KEY_PASSWORD` environment variables. Never paste their values into logs or commits.
-5. Refuse the release if Gradle produced `app-release-unsigned.apk`.
-6. Verify the certificate, privileged entry points, and SHA-256 digest:
+Confirm an in-place upgrade from the previous direct build with its original signing identity on
+authorized hardware. Check that rules, presets, brightness and access survive. Test each available
+connection method, an alert handoff, a privacy rule and cleanup. Record the device, OS and results.
+If installation reports a signing mismatch, stop and identify the original key. Uninstalling clears
+app data.
 
-   ```bash
-   apksigner verify --verbose --print-certs HiLight-Studio-v<version>-experimental-signed.apk
-   "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" dex packages HiLight-Studio-v<version>-experimental-signed.apk | grep -E 'com.hilight.core.AdbHelper|com.hilight.studio.HiLightUserService'
-   shasum -a 256 HiLight-Studio-v<version>-experimental-signed.apk
-   ```
-
-7. Install it over the previous permanently signed release on a supported Pixel. Verify root when a
-   rooted device is available, plus Shizuku, ADB, one notification rule, and one privacy activity
-   rule.
-8. Create an annotated `v<version>-experimental` tag, push `main` and the tag, then create a GitHub
-   prerelease with the APK attached.
-9. Copy the matching changelog entry into the release notes and include the SHA-256 digest.
-
-Do not upload an unsigned APK, signing material, or an APK signed by a different identity.
+When publishing a prerelease, tag the verified commit `v<version>-experimental`. Attach the direct
+APK and its digest, disclose any untested paths and describe the experimental hardware requirements.
+Keep the Play upload bundle out of the GitHub release.
