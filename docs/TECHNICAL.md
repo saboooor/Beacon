@@ -139,8 +139,8 @@ again, so a busy engine lock can't freeze the app; output held dark meanwhile is
 same connection answers. An idle, released renderer parks its render loop until a new state, a
 privacy snapshot or stop arrives. The app first peeks at the existing user-service version so it does
 not invoke a mismatched AIDL interface. Before visible/current state replay, the current source
-requires renderer contract 1, implementation revision 18, status schema 6, clear algorithm 1, and
-the composite Shizuku service version (app version code × 100 + revision, 2218 for code 22). A mismatch may receive only a minimal
+requires renderer contract 1, implementation revision 19, status schema 6, clear algorithm 1, and
+the composite Shizuku service version (app version code × 100 + revision, 2219 for code 22). A mismatch may receive only a minimal
 disabled state to hold output dark; it is removed and rebound once, and every other transport remains
 fenced until the rejected binder is confirmed disconnected. If an unexpected second service appears
 while the current one owns output, both get that disabled state; when the second one is confirmed
@@ -235,7 +235,12 @@ output first.
 
 ### Music visualizer
 
-The existing media layer selects a fixed eight-colour palette. Only a selected, permitted
+Each visualizer LED follows an album palette slot by default. The `musicColors` preference
+stores eight comma-separated integers. Slots use 0 through 7 and custom colours use signed,
+opaque ARGB. The renderer receives only resolved colours. An edit replaces the active music
+palette under the same alert ID, preserving the last levels and the original safety deadline.
+
+Only a selected, permitted
 visualizer with a renderer or an active preview starts the capture worker. Losing that layer
 releases its source. Style and assignment edits reuse the stream. Repeated position updates
 for the same track and palette do not restart it. The sample supplies synthetic levels.

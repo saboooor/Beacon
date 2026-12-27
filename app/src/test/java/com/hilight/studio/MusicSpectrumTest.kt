@@ -73,6 +73,23 @@ class MusicSpectrumTest {
         assertEquals(0L, MusicLook().levels(signal))
     }
 
+    @Test fun albumSlotsFollowNewArtworkAndOpaqueColorsSurviveTrackAndStyleChanges() {
+        val blue = 0xFF0000FF.toInt()
+        val black = 0xFF000000.toInt()
+        val sources = listOf(7, 7, blue, black, 1, 3, 4, 0)
+        val look = MusicLook.restore("BANDS", "70123457", sources.joinToString(","))
+        val album = List(8) { 0xFF112200.toInt() + it }
+        for (art in listOf(album, album.reversed())) {
+            val expected = listOf(art[7], art[7], blue, black, art[1], art[3], art[4], art[0])
+            for (style in MusicStyle.entries) {
+                assertEquals(if (style == MusicStyle.OFF) art else expected, look.copy(style = style).ledColors(art))
+            }
+        }
+        val damaged = MusicLook.restore("BANDS", null, "7,8,wrong,-2147483648,-1,5,6,7")
+        assertEquals(listOf(7, 1, 2, 3, -1, 5, 6, 7), damaged.colorSources)
+        assertEquals(album, MusicLook.restore("BANDS", null, "7,0").ledColors(album))
+    }
+
     @Test fun customAssignmentsCanRepeatAndCorruptPreferencesCannotIndexOutsideTheSpectrum() {
         val look = MusicLook.restore("BANDS", "70123457")
         val signal = FloatArray(8).also { it[7] = 1f }

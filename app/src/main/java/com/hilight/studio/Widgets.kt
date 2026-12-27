@@ -170,7 +170,7 @@ fun ColorPickerDialog(
                 ColourControls(chosen, { choose(it) }, stringResource(colourNameRes(chosen)))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     ColourSwatch(
-                        R.string.colour_original, chosen == initialColor && useIcon == isAppColorSelected,
+                        stringResource(R.string.colour_original), chosen == initialColor && useIcon == isAppColorSelected,
                         { choose(initialColor, isAppColorSelected) }, Modifier.size(48.dp), SolidColor(Color(initialColor)),
                     )
                     OutlinedTextField(
@@ -189,7 +189,7 @@ fun ColorPickerDialog(
                 if (appColor != null && onSelectAppColor != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ColourSwatch(
-                            R.string.rules_app_colour, useIcon, { choose(appColor, true) },
+                            stringResource(R.string.rules_app_colour), useIcon, { choose(appColor, true) },
                             Modifier.size(48.dp), SolidColor(Color(appColor)),
                         ) {
                             if (appIcon != null) Image(appIcon, null, Modifier.size(20.dp))
@@ -203,7 +203,7 @@ fun ColorPickerDialog(
                     Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup()) {
                         artwork.forEach { color ->
                             ColourSwatch(
-                                colourNameRes(color), !useIcon && chosen == color, { choose(color) },
+                                stringResource(colourNameRes(color)), !useIcon && chosen == color, { choose(color) },
                                 Modifier.size(48.dp).semantics { stateDescription = "#%06X".format(color and 0xFFFFFF) },
                                 SolidColor(Color(color)),
                             )
@@ -360,7 +360,14 @@ internal fun ColourControls(
             )
         }
 
-        ColourSwatches(color, onColor, onCustom = { choosingCustom = true })
+        ColourSwatches(
+            palette = PRESET_COLORS,
+            selectedIndex = PRESET_COLORS.indexOf(color),
+            color = color,
+            name = { stringResource(colourNameRes(PRESET_COLORS[it])) },
+            onSelect = { onColor(PRESET_COLORS[it]) },
+            onCustom = { choosingCustom = true },
+        )
 
         // hue: the track is the spectrum, the thumb rides on top
         Box(
@@ -445,14 +452,22 @@ internal fun saturationForHue(color: Int, saturation: Float): Float {
     return if (grey) 1f else saturation
 }
 
-/** The ten colours in two rows of five, and the custom one beside them, or below where it is narrow. */
+/** Two rows of swatches plus the custom picker. Album colours can repeat, so select by position. */
 @Composable
-private fun ColourSwatches(color: Int, onColor: (Int) -> Unit, onCustom: () -> Unit) {
+internal fun ColourSwatches(
+    palette: List<Int>,
+    selectedIndex: Int,
+    color: Int,
+    name: @Composable (Int) -> String,
+    onSelect: (Int) -> Unit,
+    onCustom: () -> Unit,
+) {
+    val columns = (palette.size + 1) / 2
     BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
-        val customFits = maxWidth >= SWATCH_TARGET * 6
+        val customFits = maxWidth >= SWATCH_TARGET * (columns + 1)
         val custom: @Composable (Modifier) -> Unit = { modifier ->
-            val selected = color !in PRESET_COLORS
-            ColourSwatch(R.string.colour_custom, selected, onCustom, modifier, Brush.sweepGradient(HUES)) {
+            val selected = selectedIndex !in palette.indices
+            ColourSwatch(stringResource(R.string.colour_custom), selected, onCustom, modifier, Brush.sweepGradient(HUES)) {
                 if (selected) {
                     Box(
                         Modifier
@@ -465,13 +480,13 @@ private fun ColourSwatches(color: Int, onColor: (Int) -> Unit, onCustom: () -> U
         }
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(5f)) {
-                    PRESET_COLORS.chunked(5).forEach { row ->
+                Column(Modifier.weight(columns.toFloat())) {
+                    palette.indices.chunked(columns).forEach { row ->
                         Row {
-                            row.forEach { c ->
+                            row.forEach { index ->
                                 ColourSwatch(
-                                    colourNameRes(c), c == color, { onColor(c) }, Modifier.weight(1f),
-                                    SolidColor(Color(c)),
+                                    name(index), index == selectedIndex, { onSelect(index) }, Modifier.weight(1f),
+                                    SolidColor(Color(palette[index])),
                                 )
                             }
                         }
@@ -479,7 +494,7 @@ private fun ColourSwatches(color: Int, onColor: (Int) -> Unit, onCustom: () -> U
                 }
                 if (customFits) custom(Modifier.weight(1f))
             }
-            if (!customFits) custom(Modifier.fillMaxWidth(1 / 5f))
+            if (!customFits) custom(Modifier.fillMaxWidth(1f / columns))
         }
     }
 }
@@ -492,7 +507,7 @@ private val HUES = (0..6).map { Color(Renderer.hsv(it * 60f)) }
 /** A 48 dp radio target around a 34 dp circle (C-19). */
 @Composable
 private fun ColourSwatch(
-    @StringRes nameRes: Int,
+    name: String,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier,
@@ -500,7 +515,6 @@ private fun ColourSwatch(
     centre: @Composable () -> Unit = {},
 ) {
     val haptics = LocalHapticFeedback.current
-    val name = stringResource(nameRes)
     val scale = animateFloatAsState(if (selected) 1.16f else 1f, Motion.touch, label = "swatch")
     Box(
         modifier

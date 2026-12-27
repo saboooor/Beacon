@@ -95,11 +95,16 @@ Open **Style → Now playing media**. Choose a visualizer and tap **Preview samp
 with simulated levels. The sample is silent and needs no audio access.
 
 - **Meter** fills the ring clockwise as the music gets louder.
-- **Bands** lets you tap a light on the ring to choose its frequency range. LED 1 is at the top
-  and the rest follow clockwise. Multiple LEDs can follow the same band.
-- **Bass** pulses all eight LEDs together below 200 Hz.
+- **Bands** lets you tap each light and choose a range from Deep bass to Treble. LED 1 is at
+  the top and the rest follow clockwise. Multiple LEDs can follow the same band.
+- **Bass** pulses all eight LEDs together with the low end.
 - **BPM** flashes the ring on each beat once the rhythm settles. The silent sample runs at 120 BPM.
 - **Off** restores the usual album colours and your saved track progress setting.
+
+In **Bands**, tap a light on the ring to change its colour. In the other active styles,
+open **LED colours** first. Tap one of the eight swatches to follow that album-art position
+as tracks change. Tap the rainbow to choose a fixed colour or enter a hex value. Colours
+carry across visualizer styles. You can reset colours and bands separately.
 
 All active styles fade faster on fast tracks and more slowly on slow tracks. Beacon shows the
 estimated tempo when it detects a steady beat. Otherwise it keeps the usual fade.

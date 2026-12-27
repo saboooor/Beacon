@@ -15,7 +15,13 @@ internal data class MusicLook(
     /** Zero-based frequency band assigned to each LED, clockwise from the top. */
     val bands: List<Int> = defaultBands,
     val allowShizuku: Boolean = true,
+    /** Each light follows an album slot (0..7) or holds a fixed opaque ARGB colour (negative). */
+    val colorSources: List<Int> = defaultColors,
 ) {
+    fun ledColors(album: List<Int>): List<Int> =
+        if (style == MusicStyle.OFF || colorSources == defaultColors) album
+        else colorSources.map { source -> album.getOrNull(source) ?: source }
+
     fun levels(signal: FloatArray, pulse: Float = 0f): Long {
         if (style == MusicStyle.OFF) return 0
         val meter = if (style == MusicStyle.METER) {
@@ -45,11 +51,17 @@ internal data class MusicLook(
     companion object {
         val defaultBands = List(LED_COUNT) { it }
 
-        fun restore(style: String?, bands: String?): MusicLook {
+        val defaultColors = List(LED_COUNT) { it }
+
+        fun restore(style: String?, bands: String?, colors: String? = null): MusicLook {
             val mapping = bands?.takeIf { it.length == LED_COUNT && it.all { ch -> ch in '0'..'7' } }
+            val saved = colors?.split(',', limit = LED_COUNT + 1)?.takeIf { it.size == LED_COUNT }
             return MusicLook(
                 MusicStyle.entries.find { it.name == style } ?: MusicStyle.OFF,
                 mapping?.map { it - '0' } ?: defaultBands,
+                colorSources = saved?.mapIndexed { index, text ->
+                    text.toIntOrNull()?.takeIf { it in -0x1000000 until LED_COUNT } ?: index
+                } ?: defaultColors,
             )
         }
     }
@@ -106,7 +118,7 @@ internal class MusicSpectrum(size: Int, sampleRateHz: Int) {
     }
 
     companion object {
-        val upperHz = listOf(100, 200, 400, 800, 1600, 3200, 6400, 16000)
+        private val upperHz = listOf(100, 200, 400, 800, 1600, 3200, 6400, 16000)
     }
 }
 
