@@ -151,6 +151,17 @@ internal fun canRepeekUnboundShizukuFence(
     attemptOrExitInFlight: Boolean,
 ): Boolean = fenced && !rendererTracked && !attemptOrExitInFlight
 
+/** A status poll after a rejected replacement must not start another remove/rebind cycle. */
+internal fun canRefreshShizukuRenderer(
+    state: ShizukuBackend.State,
+    @StringRes error: Int?,
+    retryIncompatible: Boolean,
+): Boolean = when (state) {
+    ShizukuBackend.State.CONNECTING -> false
+    ShizukuBackend.State.FAILED -> retryIncompatible || error != R.string.shizuku_error_renderer_incompatible
+    else -> true
+}
+
 /** A late callback may validate only when it still belongs to an intended peek/create attempt. */
 internal fun shouldRemoveLateShizukuCandidate(
     disconnectRequested: Boolean,
@@ -731,7 +742,7 @@ class ShizukuBackend(private val ctx: Context) : Backend {
 
     init {
         Shizuku.addRequestPermissionResultListener(permissionListener)
-        Shizuku.addBinderReceivedListenerSticky { refresh() }
+        Shizuku.addBinderReceivedListenerSticky { refresh(retryIncompatible = true) }
         Shizuku.addBinderDeadListener {
             handleManagerBinderDeath()
         }
@@ -769,11 +780,13 @@ class ShizukuBackend(private val ctx: Context) : Backend {
                 onAvailabilityChanged?.invoke()
             }
         }
-        refresh()
+        refresh(retryIncompatible = true)
     }
 
     /** Re-evaluates availability, and connects when it can be done without user interaction. */
-    fun refresh() {
+    fun refresh() = refresh(retryIncompatible = false)
+
+    private fun refresh(retryIncompatible: Boolean) {
         if (_unresolvedIncompatibleRenderer.value || releaseTerminationBinder != null) return
         service?.let { current ->
             // A complete status answer in the last second already proves the binder answers; the
@@ -798,7 +811,7 @@ class ShizukuBackend(private val ctx: Context) : Backend {
             requestTrackedRemoval(current)
             return
         }
-        if (connectionAttemptActive || _state.value == State.CONNECTING) return
+        if (connectionAttemptActive || !canRefreshShizukuRenderer(_state.value, lastErrorRes, retryIncompatible)) return
         if (!Shizuku.pingBinder()) {
             if (!isInstalled()) {
                 _state.value = State.NOT_INSTALLED
@@ -1440,7 +1453,8 @@ class ShizukuBackend(private val ctx: Context) : Backend {
             ) return@schedule
             // This exit set the tombstone itself; a later Disconnect cancels this queued intent.
             // Re-check manager availability after exact exit: its arrival may have been fenced.
-            if (shouldRebind) beginConnectionAttempt(keepOwnershipFence = true) else refresh()
+            if (shouldRebind) beginConnectionAttempt(keepOwnershipFence = true)
+            else refresh(retryIncompatible = true)
         }
     }
 
