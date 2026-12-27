@@ -1,0 +1,15 @@
+# Beacon
+
+> Beacon is an experimental Android 17 app for the eight rear HiLight LEDs on the Pixel 11 Pro, Pixel 11 Pro XL and Pixel 11 Pro Fold. It needs an approved Shizuku, ADB or root connection to drive the hardware.
+
+## Guides
+
+- [Features and interactive preview](/)
+- [Installation, connections and your first rule](/guide/)
+- [Troubleshooting, dimming and notification rotation](/support/)
+- [Permissions, storage and updates](/privacy/)
+
+## Project
+
+- [Source and build instructions](https://github.com/saboooor/Beacon)
+- [Release history](https://github.com/saboooor/Beacon/releases)

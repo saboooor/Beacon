@@ -1,0 +1,40 @@
+{
+  "name": "beacon-web",
+  "private": true,
+  "description": "Website and interactive LED preview for Beacon on Pixel 11 Pro devices.",
+  "type": "module",
+  "engines": {
+    "node": "^22.18.0 || ^24.11.0 || >=26.0.0"
+  },
+  "scripts": {
+    "build": "qwik build",
+    "build.client": "vp build",
+    "build.server": "qwik check-client src dist && vp build -c adapters/ssg/vite.config.ts",
+    "build.types": "tsc --noEmit",
+    "dev": "vp dev --mode ssr",
+    "start": "vp dev --mode ssr --host",
+    "preview": "vp preview",
+    "fmt": "vp fmt .",
+    "fmt.check": "vp fmt --check .",
+    "lint": "vp lint",
+    "test": "node --test test/*.test.mjs",
+    "test:static": "node --test test/static.mjs",
+    "deploy": "pnpm run build && wrangler deploy"
+  },
+  "devDependencies": {
+    "@fontsource-variable/figtree": "^5.2.0",
+    "@luminescent/ui": "7.2.2",
+    "@luminescent/ui-qwik": "7.0.0",
+    "@qwik.dev/core": "2.0.0-rc.6",
+    "@qwik.dev/router": "2.0.0-rc.6",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.11",
+    "lucide-icons-qwik": "1.24.0-qwik-v2",
+    "oxlint-plugin-qwik": "^0.0.9",
+    "tailwindcss": "^4.3.5",
+    "typescript": "7",
+    "vite": "catalog:",
+    "vite-plus": "catalog:",
+    "wrangler": "^4.169.0"
+  }
+}
