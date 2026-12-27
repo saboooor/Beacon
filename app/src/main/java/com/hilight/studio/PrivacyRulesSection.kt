@@ -77,7 +77,7 @@ private fun PrivacyRuleCard(
     onDelete: () -> Unit,
     modifier: Modifier,
 ) {
-    RuleSurface(rule.enabled, modifier) {
+    PixelCard(modifier) {
         val activity = stringResource(
             if (rule.activity == PrivacyActivity.MICROPHONE) R.string.privacy_microphone_active
             else R.string.privacy_camera_active,

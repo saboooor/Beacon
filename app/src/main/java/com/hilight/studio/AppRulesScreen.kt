@@ -7,7 +7,6 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -719,20 +718,6 @@ private fun offersConversations(store: Store, app: InstalledApp): Boolean =
         (store.conversationsFor(app.pkg).isNotEmpty() || MessagingApps.looksLikeMessaging(app.pkg))
 
 @Composable
-internal fun RuleSurface(enabled: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val background = if (enabled) colors.primaryContainer.copy(alpha = 0.45f) else colors.surfaceContainerHigh
-    Column(
-        modifier.fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .background(background, MaterialTheme.shapes.small)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-    ) {
-        content()
-    }
-}
-
-@Composable
 internal fun RuleActions(
     testing: Boolean,
     onEdit: () -> Unit,
@@ -861,9 +846,11 @@ private fun RuleCard(
         value = if (rule.useAppColor && !rule.isCatchAll) AppColor.colorFor(context, rule.pkg) else null
     }
     val shownColor = if (rule.useAppColor) iconColor ?: rule.color else rule.color
-    RuleSurface(
-        enabled = rule.enabled,
+    // A per-chat rule is inset and a shade darker than the cards around it, so it reads as hanging
+    // off the app above rather than as another app of its own.
+    PixelCard(
         modifier = if (perChat) modifier.padding(start = 14.dp) else modifier,
+        tone = if (perChat) 0 else 1,
     ) {
         val appName = ruleLabel(rule)
         RuleCardHeader(
