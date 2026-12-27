@@ -175,7 +175,7 @@ fun MediaCard(store: Store) {
                     val status by store.musicVisualizer.status.collectAsStateWithLifecycle()
                     if (levels != null && (isSample || status != MusicStatus.IDLE)) {
                         MusicDiscPreview(
-                            palette = displayColors,
+                            palette = music.ledColors(displayColors),
                             levels = levels,
                             demo = music.takeIf { demo },
                             modifier = Modifier.size(64.dp),

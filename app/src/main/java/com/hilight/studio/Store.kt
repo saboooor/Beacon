@@ -599,6 +599,7 @@ class Store private constructor(private val app: Context) {
         MusicLook.restore(
             prefs.getString("musicStyle", null),
             prefs.getString("musicBands", null),
+            prefs.getString("musicColors", null),
         ).copy(allowShizuku = prefs.getBoolean("musicShizuku", true)),
     )
     internal val musicLook = _musicLook.asStateFlow()
@@ -1332,6 +1333,7 @@ class Store private constructor(private val app: Context) {
         prefs.edit {
             putString("musicStyle", look.style.name)
             putString("musicBands", look.bands.joinToString(""))
+            putString("musicColors", look.colorSources.joinToString(","))
             putBoolean("musicShizuku", look.allowShizuku)
         }
         // Style and mapping edits apply on the next frame without reopening playback capture.
@@ -1340,8 +1342,16 @@ class Store private constructor(private val app: Context) {
         ) {
             syncMediaProgressTicker()
             updateMediaOverride()
+        } else if (previous.colorSources != look.colorSources) {
+            val track = visualizedTrack ?: return
+            val active = mediaOverride ?: return
+            // Replace the snapshot without changing its ID, capture session or safety deadline.
+            mediaOverride = JSONObject(active.toString()).put("colors", mediaPalette(look.ledColors(track.colors)))
+            pushCurrent(arm = false)
         }
     }
+
+    private fun mediaPalette(colors: List<Int>) = JSONArray(colors.map { it.toUInt().toLong() })
 
     internal fun refreshMusicPermission() {
         if (_musicLook.value.style == MusicStyle.OFF || mediaTracker.isSampleMode() ||
@@ -1446,14 +1456,14 @@ class Store private constructor(private val app: Context) {
             computeMediaProgressPerLed(media.progress, media.colors)
         } else {
             lastMediaProgressLitCount = null
-            media.colors
+            if (visualize) _musicLook.value.ledColors(media.colors) else media.colors
         }
 
         val alertObj = JSONObject().apply {
             put("id", if (visualize) SystemClock.elapsedRealtimeNanos() else Bridge.nextAlertId())
             put("pattern", "custom")
             put("color", media.primaryColor.toUInt().toLong())
-            put("colors", JSONArray().also { a -> colors.forEach { a.put(it.toUInt().toLong()) } })
+            put("colors", mediaPalette(colors))
             put("durationMs", 0)
             put("speedMs", 1800)
             put("brightness", if (visualize) 1.0 else 0.8)

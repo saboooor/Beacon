@@ -266,8 +266,11 @@ public final class Engine {
 
     /** Only a state document can select music. Late packets cannot arm or renew an alert. */
     private boolean playingMusic() {
-        return !stopped && alert != null && gate.isAlertHeld() && state.optBoolean("enabled")
-                && alert.optBoolean("visualizer") && "media".equals(alert.optString("source"));
+        return !stopped && gate.isAlertHeld() && state.optBoolean("enabled") && isMusicAlert(alert);
+    }
+
+    private static boolean isMusicAlert(JSONObject layer) {
+        return layer != null && layer.optBoolean("visualizer") && "media".equals(layer.optString("source"));
     }
 
     boolean wantsMusicLevels() {
@@ -424,6 +427,9 @@ public final class Engine {
                         alert = a;
                         renderer.reset();
                     }
+                } else if (isMusicAlert(alert) && isMusicAlert(a)) {
+                    // An in-place palette edit keeps the current levels and the original timeout.
+                    alert = a;
                 }
             }
             // A restored media layer may have the same id after an interruption. Reject any

@@ -22,10 +22,16 @@ class MusicRendererTest {
     private val lights = LightsBackend(io, IntArray(8) { it + 1 }, 33, { now }, {})
     private val engine = Engine(lights) { now }
 
-    private fun select(id: Long = 11L, enabled: Boolean = true, source: String = "media", dim: Double = 1.0) {
+    private fun select(
+        id: Long = 11L,
+        enabled: Boolean = true,
+        source: String = "media",
+        dim: Double = 1.0,
+        palette: List<Long> = List(8) { 0xffff0000L },
+    ) {
         val alert = JSONObject().put("id", id).put("source", source).put("durationMs", 0)
             .put("pattern", "custom").put("visualizer", true)
-            .put("colors", JSONArray(List(8) { 0xffff0000L }))
+            .put("colors", JSONArray(palette))
         engine.setState(
             JSONObject().put("enabled", enabled).put("alert", alert).put("ambientTimeoutMs", 1000)
                 .put("dim", dim).toString(),
@@ -93,12 +99,19 @@ class MusicRendererTest {
         assertTrue(colors.all { it == 0 })
     }
 
-    @Test fun framesNeverExtendTheTimeLimitOrReviveAClearedLayer() {
+    @Test fun livePaletteEditsKeepTheFrameWithoutExtendingTheTimeLimitOrRevivingAClearedLayer() {
         select()
         for (time in 100L..1100L step 100L) {
             now = time
-            engine.setMusicLevels(11, now, -1)
-            tick()
+            if (time == 600L) {
+                // Edit during a partially lit frame. No new levels arrive until the next tick.
+                select(palette = List(8) { if (it == 0) 0xff00ff00L else 0xff0000ffL })
+                tick()
+                assertEquals(listOf(0x008000, 0x0000ff, 0, 0, 0, 0, 0, 0), colors)
+            } else {
+                engine.setMusicLevels(11, now, 0xff80)
+                tick()
+            }
         }
         assertFalse(engine.wantsMusicLevels())
         assertFalse(lights.isSessionOpen)
