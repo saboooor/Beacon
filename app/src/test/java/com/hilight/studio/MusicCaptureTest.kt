@@ -30,6 +30,7 @@ class MusicCaptureTest {
         until: Long = 6_000,
         fallback: () -> FloatArray? = { signal },
         fallbackReady: () -> Boolean = { true },
+        playbackActive: () -> Boolean = { true },
         accept: (FloatArray, Long) -> Unit = { bands, _ -> frames += MusicLook(MusicStyle.BANDS).levels(bands) },
         openAndroid: () -> MusicSource,
     ) = runBlocking {
@@ -39,6 +40,7 @@ class MusicCaptureTest {
             now = { time },
             pause = { time += it },
             fallbackReady = fallbackReady,
+            playbackActive = playbackActive,
         ).run(allowShizuku, until, { transitions += it }, accept)
     }
 
@@ -138,6 +140,74 @@ class MusicCaptureTest {
         assertTrue(frames[1] != 0L)
         assertEquals(listOf(0L, -1L), frames.drop(2).take(2))
         assertEquals(MusicStatus.SHIZUKU, transitions.last())
+    }
+
+    @Test fun aPlayingSessionCanBufferBeforeTheDeviceStartsOutput() {
+        for (shizuku in listOf(false, true)) {
+            time = 0
+            events.clear()
+            val result = capture(
+                until = 12_000,
+                playbackActive = { time >= 7_000 },
+                fallback = { if (time < 7_000) null else signal },
+            ) {
+                if (shizuku) error("unsupported")
+                source("Android") { if (time < 7_000) silent else signal }
+            }
+            val name = if (shizuku) "Shizuku" else "Android"
+            assertEquals(MusicStatus.TIMED_OUT, result)
+            assertEquals(listOf("open $name", "close $name"), events)
+            assertEquals(if (shizuku) MusicStatus.SHIZUKU else MusicStatus.ANDROID, transitions.last())
+            assertEquals(-1L, frames.last())
+        }
+    }
+
+    @Test fun livePlaybackRecoversWhenTheMixGoesSilentAndTheFirstFallbackStalls() {
+        val result = capture(until = 16_000, fallback = { if (time < 10_000) null else signal }) {
+            source("Android") { if (time < 1_000) signal else silent }
+        }
+        assertEquals(MusicStatus.TIMED_OUT, result)
+        val attempt = listOf("open Android", "close Android", "open Shizuku", "close Shizuku")
+        assertEquals(attempt + attempt, events)
+        assertEquals(MusicStatus.SHIZUKU, transitions.last())
+        assertEquals(-1L, frames.last())
+    }
+
+    @Test fun aDeadRemoteReaderRecoversWithoutANewTrack() {
+        val result = capture(fallback = {
+            if (time in 1_000..1_400) error("remote capture disconnected")
+            signal
+        }) { error("no Android effect") }
+        assertEquals(MusicStatus.TIMED_OUT, result)
+        assertEquals(listOf("open Shizuku", "close Shizuku", "open Shizuku", "close Shizuku"), events)
+        assertEquals(2, transitions.count { it == MusicStatus.SHIZUKU })
+    }
+
+    @Test fun recoveryStopsAtTheOriginalDeadlineAndNeverEnablesAnOptedOutFallback() {
+        val result = capture(allowShizuku = false, until = 1_200) {
+            source("Android") { if (time < 1_000) signal else error("effect died") }
+        }
+        assertEquals(MusicStatus.TIMED_OUT, result)
+        assertEquals(1_200L, time)
+        assertEquals(listOf("open Android", "close Android"), events)
+    }
+
+    @Test fun brokenCaptureDoesNotKeepReopeningOrIgnoreRevocation() {
+        fun attempt(revoke: Boolean) = capture(allowShizuku = false, until = 60_000) {
+            if (time > 0) error("device unavailable")
+            source("Android") {
+                if (time == 0L) signal else {
+                    if (revoke) authorized = false
+                    error("lost capture")
+                }
+            }
+        }
+        assertEquals(MusicStatus.UNAVAILABLE, attempt(false))
+        assertTrue(time in 1_000..15_000)
+        time = 0
+        events.clear()
+        assertEquals(MusicStatus.AUDIO_PERMISSION, attempt(true))
+        assertEquals(listOf("open Android", "close Android"), events)
     }
 
     @Test fun cancellationAndOutputErrorsCloseTheSourceWithoutEscalatingToShizuku() {

@@ -91,9 +91,16 @@ private suspend fun openShizuku(context: Context): MusicSource {
         }
     }
 
-    suspend fun unbind() = withContext(NonCancellable + Dispatchers.Main.immediate) {
-        runCatching { Shizuku.unbindUserService(args, connection, true) }
-        Unit
+    suspend fun unbind(): Unit = withContext(NonCancellable) {
+        withContext(Dispatchers.Main.immediate) {
+            runCatching { Shizuku.unbindUserService(args, connection, true) }
+        }
+        // A failed removal must not leave an old playback mix competing with the retry.
+        // Only address this connection's binder, on the capture worker.
+        if (bound.isCompleted && !bound.isCancelled) {
+            val remote = bound.await()
+            if (remote.asBinder().isBinderAlive) runCatching { remote.destroy() }
+        }
     }
 
     try {
@@ -121,8 +128,31 @@ internal class MusicCapture(
     private val now: () -> Long = SystemClock::elapsedRealtime,
     private val pause: suspend (Long) -> Unit = { delay(it) },
     private val fallbackReady: () -> Boolean = { runCatching { checkShizukuAccess() }.isSuccess },
+    private val playbackActive: () -> Boolean = { true },
 ) {
     suspend fun run(
+        allowShizuku: Boolean,
+        until: Long,
+        status: (MusicStatus) -> Unit,
+        accept: (FloatArray, Long) -> Unit,
+    ): MusicStatus {
+        // Same-track progress updates deliberately don't restart capture. Give a previously
+        // working stream a few chances to recover without renewing its safety deadline.
+        var wasLive = false
+        var retryMs = 500L
+        while (true) {
+            val result = attempt(allowShizuku, until, status = {
+                if (it == MusicStatus.ANDROID || it == MusicStatus.SHIZUKU) wasLive = true
+                status(it)
+            }, accept = accept)
+            if (result != MusicStatus.UNAVAILABLE || !wasLive || retryMs > 4_000) return result
+            status(MusicStatus.STARTING)
+            pause(minOf(retryMs, (until - now()).coerceAtLeast(0L)))
+            retryMs *= 2
+        }
+    }
+
+    private suspend fun attempt(
         allowShizuku: Boolean,
         until: Long,
         status: (MusicStatus) -> Unit,
@@ -149,6 +179,7 @@ internal class MusicCapture(
                 var lastSignal = now()
                 var nextCheck = lastSignal
                 var hadSignal = false
+                var buffering = false
                 var lastFrame = lastSignal
                 var receivedFrame = false
                 val live = if (shizuku) MusicStatus.SHIZUKU else MusicStatus.ANDROID
@@ -158,6 +189,12 @@ internal class MusicCapture(
                     if (at >= until) return MusicStatus.TIMED_OUT
                     if (at >= nextCheck) {
                         if (!granted()) return MusicStatus.AUDIO_PERMISSION
+                        // PLAYING and BUFFERING can precede actual output, especially after
+                        // locking the screen. Only count startup silence while audio is active.
+                        if (!hadSignal) {
+                            buffering = !playbackActive()
+                            if (buffering) lastSignal = at
+                        }
                         nextCheck = at + 500
                     }
                     val bands = try {
@@ -185,14 +222,14 @@ internal class MusicCapture(
                         receivedFrame = false
                         accept(FloatArray(LED_COUNT), at)
                     }
-                    if ((!hadSignal && at - lastSignal >= 2500) || at - lastFrame >= 2500) break
+                    val stalledSince = if (hadSignal) lastFrame else lastSignal
+                    if (at - stalledSince >= 2_500) break
                     // The output mix can go silent mid-track when the audio route changes.
-                    // Allow quiet passages and keep a working source if no alternative is ready.
                     if (hadSignal && !shizuku && allowShizuku && at - lastSignal >= 5_000) {
-                        if (fallbackReady()) break
+                        if (playbackActive() && fallbackReady()) break
                         lastSignal = at
                     }
-                    pause(33)
+                    pause(if (!hadSignal && buffering) 200 else 33)
                 }
             } finally {
                 runCatching { input.close() }

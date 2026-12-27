@@ -1,6 +1,7 @@
 package com.hilight.studio
 
 import android.content.Context
+import android.media.AudioManager
 import android.os.SystemClock
 import com.hilight.core.MusicFrame
 import kotlinx.coroutines.CancellationException
@@ -132,9 +133,11 @@ internal class MusicVisualizer(
                 _status.value = MusicStatus.TIMED_OUT
             } else {
                 lateinit var dynamics: MusicDynamics
+                val audio = context.getSystemService(AudioManager::class.java)
                 val capture = MusicCapture(
                     granted = { hasMusicPermission(context) },
                     open = { openMusicSource(context, it) },
+                    playbackActive = { audio?.isMusicActive != false },
                 )
                 _status.value = capture.run(active.allowShizuku, until, status = {
                     if (it == MusicStatus.STARTING) {
