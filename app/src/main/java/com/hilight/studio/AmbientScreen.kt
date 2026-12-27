@@ -145,32 +145,9 @@ fun AmbientScreen(store: Store) {
                 Pattern.CUSTOM -> PixelCard {
                     SectionTitle(stringResource(R.string.style_per_led_colours))
                     Caption(stringResource(R.string.style_per_led_hint))
-                    // Two rows of four: eight 48 dp targets don't fit one row.
-                    Column(Modifier.selectableGroup()) {
-                        ambient.perLed.chunked(4).forEachIndexed { row, colours ->
-                            Row(Modifier.fillMaxWidth()) {
-                                colours.forEachIndexed { column, c ->
-                                    val i = row * 4 + column
-                                    LedSwatch(
-                                        color = c,
-                                        selected = i == editingLed,
-                                        name = stringResource(R.string.style_led_number, i + 1),
-                                        modifier = Modifier.weight(1f),
-                                    ) { editingLed = i }
-                                }
-                            }
-                        }
+                    LedPaletteEditor(ambient.perLed, editingLed, { editingLed = it }) { colours ->
+                        store.setAmbient(ambient.copy(perLed = colours))
                     }
-                    ColorPicker(
-                        color = ambient.perLed[editingLed],
-                        onColor = { c ->
-                            store.setAmbient(
-                                ambient.copy(
-                                    perLed = ambient.perLed.toMutableList().also { it[editingLed] = c })
-                            )
-                        },
-                        label = stringResource(R.string.style_led_number, editingLed + 1),
-                    )
                     RotationControls(store, ambient)
                     FillAllButtons(store, selectedColour = ambient.perLed[editingLed])
                 }
@@ -726,7 +703,37 @@ fun PatternCarousel(
 }
 
 @Composable
-internal fun LedSwatch(
+internal fun LedPaletteEditor(
+    colours: List<Int>,
+    editingLed: Int,
+    onSelect: (Int) -> Unit,
+    onChange: (List<Int>) -> Unit,
+) {
+    // Two rows of four: eight 48 dp targets don't fit one row.
+    Column(Modifier.selectableGroup()) {
+        colours.chunked(4).forEachIndexed { row, rowColours ->
+            Row(Modifier.fillMaxWidth()) {
+                rowColours.forEachIndexed { column, c ->
+                    val i = row * 4 + column
+                    LedSwatch(
+                        color = c,
+                        selected = i == editingLed,
+                        name = stringResource(R.string.style_led_number, i + 1),
+                        modifier = Modifier.weight(1f),
+                    ) { onSelect(i) }
+                }
+            }
+        }
+    }
+    ColorPicker(
+        color = colours[editingLed],
+        onColor = { color -> onChange(colours.toMutableList().also { it[editingLed] = color }) },
+        label = stringResource(R.string.style_led_number, editingLed + 1),
+    )
+}
+
+@Composable
+private fun LedSwatch(
     color: Int,
     selected: Boolean,
     name: String,
