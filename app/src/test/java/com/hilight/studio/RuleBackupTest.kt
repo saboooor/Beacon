@@ -71,6 +71,36 @@ class RuleBackupTest {
         }
     }
 
+    @Test fun `optional notification and saved look flags reject coercion`() {
+        for (value in listOf("true", "false", 1, JSONObject.NULL)) {
+            for (key in listOf("stayUntilDismissed", "stopWhenUnlocked", "useAppColor", "appColor")) {
+                val entry = rule.toPrefsJson().apply { remove("useAppColor") }.put(key, value)
+                rejects { RuleBackup.decode(envelope(JSONArray().put(entry))) }
+            }
+            val entry = rule.toPrefsJson()
+            entry.getJSONObject("look").put("rotateFade", value)
+            rejects { RuleBackup.decode(envelope(JSONArray().put(entry))) }
+        }
+    }
+
+    @Test fun `legacy files can omit newer flags and keep a boolean app colour alias`() {
+        val entry = rule.toPrefsJson().apply {
+            remove("stayUntilDismissed")
+            remove("stopWhenUnlocked")
+            remove("useAppColor")
+            put("appColor", true)
+            getJSONObject("look").remove("rotateFade")
+        }
+        val restored = RuleBackup.decode(envelope(JSONArray().put(entry))).single()
+        assertEquals(rule.copy(useAppColor = true), restored)
+    }
+
+    @Test fun `persistent notification and rotation flags survive a round trip`() {
+        val configured = rule.copy(stayUntilDismissed = true, stopWhenUnlocked = true,
+            repeatWhilePending = false, look = rule.look?.copy(rotateFade = true))
+        assertEquals(listOf(configured), RuleBackup.decode(RuleBackup.encode(listOf(configured))))
+    }
+
     @Test fun `reject malformed nested look instead of silently replacing it`() {
         val look = Ambient().toPrefsJson().put("perLed", JSONArray().put(1))
         rejects { RuleBackup.decode(envelope(JSONArray().put(rule.toPrefsJson().put("look", look)))) }
