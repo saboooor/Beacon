@@ -301,9 +301,9 @@ fun ConversationPickerDialog(
      * is read here and re-read on every resume: granting access from the button below leaves and
      * re-enters this screen, which is exactly when the warning should clear.
      */
-    var notifAccess by remember { mutableStateOf(hasListenerAccess(ctx)) }
+    var notifAccess by remember { mutableStateOf(hasNotificationAccess(ctx)) }
     LifecycleResumeEffect(Unit) {
-        notifAccess = hasListenerAccess(ctx)
+        notifAccess = hasNotificationAccess(ctx)
         onPauseOrDispose { }
     }
 
@@ -312,7 +312,7 @@ fun ConversationPickerDialog(
     // access can be withdrawn while this dialog sits open, and clearing the capture card on a refused
     // arm is what lets the warning below be seen at all.
     val armLearning: () -> Unit = {
-        notifAccess = hasListenerAccess(ctx)
+        notifAccess = hasNotificationAccess(ctx)
         if (notifAccess) {
             store.startLearning(pkg)
         } else {
@@ -621,20 +621,6 @@ private fun ConversationRow(ref: ConversationRef, onPick: () -> Unit) {
             Caption(stringResource(R.string.chat_last_message, relativeAgo(ref.lastSeenMs)))
         }
     }
-}
-
-/**
- * Whether HiLight is currently an enabled notification listener.
- *
- * Deliberately a copy of the identical check in SetupScreen.kt rather than a shared helper: that one
- * is private to its own file, and widening it would mean editing a file this change does not own. The
- * check is two lines of a documented Settings.Secure key, so a second copy is cheaper than the wrong
- * kind of coupling — but if either ever gains a subtlety, both must gain it.
- */
-private fun hasListenerAccess(ctx: Context): Boolean {
-    val flat = Settings.Secure.getString(ctx.contentResolver, "enabled_notification_listeners")
-        ?: return false
-    return flat.contains(ctx.packageName)
 }
 
 /**
