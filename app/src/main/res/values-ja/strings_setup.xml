@@ -305,4 +305,10 @@
     <string name="setup_safety_limits_confirm">無効化</string>
     <string name="setup_safety_limits_dismiss">キャンセル</string>
     <string name="shizuku_error_not_attached">Shizuku が Beacon を受け付けなかったため、アプリを再起動してください。</string>
+    <string name="notification_access_disclosure_body">通知ルールを動作させるには、すべてのアプリの通知へのアクセスが必要です。Beacon は通知元アプリ、タイトル、送信者名またはチャット名、固定チャット ID、メッセージ本文を読み取ります。これらはこの端末上でルールを照合するためだけに使用され、メッセージ本文が保存、ログ記録、収集、共有されることはありません。許可せずに続行できますが、通知ルールとチャット別ルールは動作しません。</string>
+    <string name="notification_access_disclosure_cancel">今はしない</string>
+    <string name="notification_access_disclosure_continue">Android の設定へ進む</string>
+    <string name="notification_access_disclosure_title">Beacon に通知の読み取りを許可しますか</string>
+    <string name="setup_category_collapsed">折りたたみ</string>
+    <string name="setup_category_expanded">展開</string>
 </resources>

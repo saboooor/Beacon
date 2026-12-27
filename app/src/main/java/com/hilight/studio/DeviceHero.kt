@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,7 +17,6 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -430,7 +430,7 @@ fun rememberLedFrame(
             frame.value = DARK_FRAME
             return@LaunchedEffect
         }
-        // Off, solid, gradient and an unrotated custom look never change: draw them once.
+        // Off, solid and stationary gradients or custom looks never change: draw them once.
         if (Renderer.isStatic(pattern, cfg)) {
             frame.value = Renderer.frame(pattern, 0, cfg)
             return@LaunchedEffect
@@ -443,7 +443,8 @@ fun rememberLedFrame(
         var start = -1L
         var last = -1L
         while (true) {
-            withFrameMillis { now ->
+            // Let Compose pause infinite previews while settling or restoring a dialog.
+            withInfiniteAnimationFrameMillis { now ->
                 if (start < 0) start = now
                 if (last < 0 || now - last >= PREVIEW_FRAME_MS) {
                     last = now

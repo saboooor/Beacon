@@ -2,7 +2,10 @@ package com.hilight.studio
 
 import android.content.Context
 import android.content.Intent
+import android.database.ContentObserver
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.provider.ContactsContract
 import android.provider.Settings
 import android.util.Log
@@ -29,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -300,8 +304,17 @@ fun ConversationPickerDialog(
     }
     val showCapture = captured != null || (wasCapture && !waiting)
 
+    // The "Listening" and capture card sits at the top, but the user who tapped "Learn the next
+    // message" is usually scrolled down at that button (UX-1): bring the card into view when the
+    // wait starts and when a chat arrives.
+    val listState = rememberLazyListState()
+    LaunchedEffect(captured, waiting) {
+        if (captured != null || waiting) listState.animateScrollToItem(0)
+    }
+
     var contactFailed by remember { mutableStateOf(false) }
     var unusable by remember { mutableStateOf(false) }
+    val requestNotificationAccess = rememberNotificationAccessRequest()
 
     /*
      * Learn mode is a wait on the notification listener, so it can only ever finish while HiLight
@@ -316,6 +329,23 @@ fun ConversationPickerDialog(
         notifAccess = hasNotificationAccess(ctx)
         onPauseOrDispose { }
     }
+    // A resume alone missed access granted while this dialog stayed open (NIT-14): it kept saying
+    // "Not listening" until reopened. The setting itself is watched for as long as the dialog shows.
+    DisposableEffect(ctx) {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                notifAccess = hasNotificationAccess(ctx)
+            }
+        }
+        val watched = runCatching {
+            ctx.contentResolver.registerContentObserver(
+                Settings.Secure.getUriFor(LISTENERS_SETTING), false, observer,
+            )
+        }.isSuccess
+        onDispose {
+            if (watched) runCatching { ctx.contentResolver.unregisterContentObserver(observer) }
+        }
+    }
 
     // Every way into learn mode goes through here, so the access check cannot be forgotten at one of
     // them. It reads the setting again rather than trusting the value from the last resume, because
@@ -327,6 +357,9 @@ fun ConversationPickerDialog(
             store.startLearning(pkg)
         } else {
             wasCapture = false
+            // Without access the wait could never end, and the button used to do nothing at all
+            // (NIT-11). Take the user to the one setting that makes it work instead.
+            requestNotificationAccess()
         }
     }
 
@@ -403,6 +436,7 @@ fun ConversationPickerDialog(
             // and the list of chats out of the nested-scrolling trap.
             LazyColumn(
                 Modifier.heightIn(max = 460.dp),
+                state = listState,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
@@ -447,11 +481,7 @@ fun ConversationPickerDialog(
                                     )
                                 } else if (!notifAccess) {
                                     NoAccessBlock(
-                                        onOpenSettings = {
-                                            ctx.startActivity(
-                                                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-                                            )
-                                        },
+                                        onOpenSettings = requestNotificationAccess,
                                         // An armed wait is left armed on purpose. It costs nothing
                                         // while access is missing, and granting access makes it work
                                         // straight away rather than asking for another tap — so the
