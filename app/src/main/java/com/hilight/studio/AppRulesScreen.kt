@@ -77,6 +77,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 /**
  * A rule's name as it should read now, rather than as it was stored.
@@ -155,6 +156,7 @@ fun AppRulesScreen(store: Store) {
     }
 
     val notifAlternateIntervalMs by store.notifAlternateIntervalMs.collectAsStateWithLifecycle()
+    val notificationBoostPct by store.notificationBoostPct.collectAsStateWithLifecycle()
     var notifAccess by remember { mutableStateOf(hasNotificationAccess(ctx)) }
     var usageAccess by remember { mutableStateOf(ForegroundWatcher.hasUsageAccess(ctx)) }
     var inspecting by remember { mutableStateOf(false) }
@@ -204,10 +206,23 @@ fun AppRulesScreen(store: Store) {
         }
     }
 
+    fun testRule(rule: AppRule, color: Int = rule.color) {
+        launchPreview(
+            rule.pattern, color, rule.speedMs, rule.brightness, rule.durationMs,
+            look = rule.effectiveLook(color, notificationBoostPct),
+        )
+    }
+
     PixelCard(tone = 2) {
         SectionTitle(stringResource(R.string.rules_section_title))
         Caption(stringResource(R.string.rules_intro_apps))
         Caption(stringResource(R.string.rules_intro_messaging))
+        PixelSlider(
+            stringResource(R.string.rules_notification_boost),
+            notificationBoostPct.toFloat(), 0f..100f,
+            { store.setNotificationBoostPct(it.roundToInt()) },
+        ) { stringResource(R.string.common_percent, it.roundToInt()) }
+        Caption(stringResource(R.string.rules_notification_boost_hint))
         Row {
             TextButton(onClick = { confirmExport = true }, enabled = rules.isNotEmpty()) { Text(stringResource(R.string.rules_export)) }
             TextButton(onClick = { importRules.launch(arrayOf("application/json", "text/plain", "*/*")) }) { Text(stringResource(R.string.rules_import)) }
@@ -233,6 +248,7 @@ fun AppRulesScreen(store: Store) {
                     Column {
                         RuleCard(
                             rule = rule,
+                            notificationBoostPct = notificationBoostPct,
                             chat = knownConversation(rule, conversations),
                             lastMatchedMs = lastMatch[rule.id],
                             onToggle = { store.upsertRule(rule.copy(enabled = it)) },
@@ -240,7 +256,7 @@ fun AppRulesScreen(store: Store) {
                             onTest = {
                                 scope.launch {
                                     val color = if (rule.useAppColor) AppColor.colorFor(ctx, rule.pkg) ?: rule.color else rule.color
-                                    launchPreview(rule.pattern, color, rule.speedMs, rule.brightness, rule.durationMs, look = rule.effectiveLook(color))
+                                    testRule(rule, color)
                                 }
                             },
                             onDelete = { store.removeRule(rule) },
@@ -465,6 +481,7 @@ fun AppRulesScreen(store: Store) {
         val rule = editor.rule
         RuleEditorDialog(
             rule = rule,
+            notificationBoostPct = notificationBoostPct,
             isNew = editor.isNew,
             // The whole rule set travels into the editor because rule identity is derived from
             // fields the editor can change, so only the list can say whether the rule being saved
@@ -481,9 +498,7 @@ fun AppRulesScreen(store: Store) {
                 store.upsertRule(it, replacing = rule)
                 editing = null
             },
-            onTest = {
-                launchPreview(it.pattern, it.color, it.speedMs, it.brightness, it.durationMs, look = it.effectiveLook())
-            },
+            onTest = { testRule(it) },
             faceDownNoticeAccepted = faceDownNoticeAccepted,
             faceDownSensorAvailable = faceDownSensorAvailable,
             faceDownState = faceDownState,
@@ -620,6 +635,7 @@ private fun offersConversations(store: Store, app: InstalledApp): Boolean =
 @Composable
 private fun RuleCard(
     rule: AppRule,
+    notificationBoostPct: Int,
     chat: ConversationRef?,
     lastMatchedMs: Long?,
     onToggle: (Boolean) -> Unit,
@@ -653,7 +669,7 @@ private fun RuleCard(
             ) {
                 HiLightDiscPreview(
                     pattern = rule.pattern,
-                    cfg = rule.effectiveLook(shownColor),
+                    cfg = rule.effectiveLook(shownColor, notificationBoostPct),
                     active = rule.enabled,
                     modifier = Modifier.size(42.dp),
                 )
@@ -876,6 +892,7 @@ private fun AppIcon(app: InstalledApp) {
 @Composable
 private fun RuleEditorDialog(
     rule: AppRule,
+    notificationBoostPct: Int,
     isNew: Boolean,
     existing: List<AppRule>,
     presets: List<Preset>,
@@ -901,6 +918,7 @@ private fun RuleEditorDialog(
         iconColor = if (r.useAppColor && !r.isCatchAll) AppColor.colorFor(ctx, r.pkg) else null
     }
     val previewRule = if (r.useAppColor) r.copy(color = iconColor ?: r.color) else r
+    val previewLook = previewRule.effectiveLook(previewRule.color, notificationBoostPct)
 
 
 
@@ -961,7 +979,7 @@ private fun RuleEditorDialog(
             ) {
                 LedStrip(
                     r.pattern,
-                    previewRule.effectiveLook(),
+                    previewLook,
                     heightDp = 48,
                 )
 
@@ -996,7 +1014,7 @@ private fun RuleEditorDialog(
                     selected = r.pattern,
                     options = Pattern.entries.filter { it != Pattern.OFF && it != Pattern.CUSTOM },
                     onSelect = { r = r.copy(pattern = it) },
-                    ambient = r.effectiveLook(),
+                    ambient = previewLook,
                 )
 
                 if (r.pattern != Pattern.CUSTOM && r.trigger == Trigger.NOTIFICATION) {

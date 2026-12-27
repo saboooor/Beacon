@@ -33,6 +33,10 @@
     <string name="rules_intro_apps">アプリを選び、そのアプリから通知が届いたとき、またはアプリ表示中に HiLight が何をするかを設定します。</string>
     <!-- "Messaging apps go one step further: a colour for a single contact or chat." -->
     <string name="rules_intro_messaging">メッセージアプリではもう一歩進んで、特定の連絡先やチャットだけに色を設定できます。</string>
+    <!-- "Notification brightness boost" -->
+    <string name="rules_notification_boost">通知の明るさを強調</string>
+    <!-- "Brighten dim moments up to each rule’s brightness. Dark LEDs stay dark. Use less than 100% to keep fades visible." -->
+    <string name="rules_notification_boost_hint">各ルールの明るさを上限に、暗くなる部分を明るくします。消灯中の LED は点灯しません。明暗の変化を残すには 100% 未満に設定してください。</string>
     <!-- "Add app rule" -->
     <string name="rules_add">アプリ別ルールを追加</string>
 

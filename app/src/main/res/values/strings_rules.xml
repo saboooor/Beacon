@@ -19,6 +19,8 @@
     <string name="rules_section_title">Per-app rules</string>
     <string name="rules_intro_apps">Choose an app, then what HiLight does when it notifies you — or while it is open.</string>
     <string name="rules_intro_messaging">Messaging apps go one step further: a colour for a single contact or chat.</string>
+    <string name="rules_notification_boost">Notification brightness boost</string>
+    <string name="rules_notification_boost_hint">Brighten dim moments up to each rule’s brightness. Dark LEDs stay dark. Use less than 100% to keep fades visible.</string>
     <string name="rules_add">Add app rule</string>
 
     <!-- One rule card. The summary line is "pattern · when it fires": %1$s is a pattern name from

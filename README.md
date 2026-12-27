@@ -23,6 +23,7 @@ Control the eight-LED HiLight array on Pixel 11 Pro devices.
 - Battery charging indicator: charge percentage visualization across the eight LEDs with custom gradients and breathing pulse
 - Hardware-accurate 8-diode preview in the titlebar showing physical emitter layout, live status, and device model
 - Persistent notification alerts ("Stay on until dismissed") with round-robin cycling when multiple notifications are pending
+- **Apps → Notification brightness boost** lifts dim frames without lighting dark LEDs. At 100% the brightest LED in each lit frame reaches the rule’s brightness. Choose less to keep fades visible. The default is 0%, and quiet hours and safety limits still apply.
 - Unlock-to-dismiss notification patterns: alerts stop once the phone is unlocked and do not resume when re-locked
 - Per-app rules JSON export and import
 - Safety limits bypass toggle to disable duration, brightness taper, and duty-cycle limits

@@ -11,9 +11,12 @@ final class FrameVisibility {
      */
     static boolean isVisible(int[] frame) {
         for (int color : frame) {
-            int rgb = ((color >> 16) & 0xFF) + ((color >> 8) & 0xFF) + (color & 0xFF);
-            if (rgb > 12) return true;
+            if (isVisible(color)) return true;
         }
         return false;
+    }
+
+    static boolean isVisible(int color) {
+        return ((color >> 16) & 0xFF) + ((color >> 8) & 0xFF) + (color & 0xFF) > 12;
     }
 }

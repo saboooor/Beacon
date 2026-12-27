@@ -10,7 +10,7 @@ import java.util.Random;
  *
  * Config keys: "mode" (ambient) or "pattern" (alert), "color" or "colors", "brightness", "speedMs",
  * "spread", "rotateMs", and the random-mode keys "randomIntervalMs" / "randomPerLed" /
- * "randomSmooth" / "randomSaturation".
+ * "randomSmooth" / "randomSaturation". Notification rules can also set "notificationBoostPct".
  *
  * The app mirrors this maths in Kotlin for its on-screen preview; keep the two in step.
  */
@@ -305,7 +305,33 @@ public final class Renderer {
         }
 
         if (bright < 1.0) for (int i = 0; i < n; i++) out[i] = scale(out[i], bright);
+        boostFrame(out, bright, cfg.optInt("notificationBoostPct", 0));
         return out;
+    }
+
+    /**
+     * Move the peak toward the rule's brightness before quiet hours and safety limits apply.
+     * A single gain preserves colours and moving trails. Leave even threshold-dark LEDs alone
+     * so a trough cannot become a flash or keep a light session open.
+     */
+    public static void boostFrame(int[] frame, double brightness, int percent) {
+        if (percent <= 0) return;
+        int ceiling = (int) (255 * clamp01(brightness));
+        int peak = 0;
+        for (int color : frame) {
+            if (!FrameVisibility.isVisible(color)) continue;
+            peak = Math.max(peak, Math.max((color >> 16) & 255, Math.max((color >> 8) & 255, color & 255)));
+        }
+        if (peak == 0 || peak >= ceiling) return;
+        double gain = 1.0 + (ceiling - peak) * (Math.min(percent, 100) / 100.0) / peak;
+        for (int i = 0; i < frame.length; i++) {
+            int color = frame[i];
+            if (!FrameVisibility.isVisible(color)) continue;
+            int r = (int) Math.round(((color >> 16) & 255) * gain);
+            int g = (int) Math.round(((color >> 8) & 255) * gain);
+            int b = (int) Math.round((color & 255) * gain);
+            frame[i] = 0xFF000000 | (r << 16) | (g << 8) | b;
+        }
     }
 
     private int[] randomColors(int n, boolean perLed, JSONObject cfg) {
