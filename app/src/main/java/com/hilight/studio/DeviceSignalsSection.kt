@@ -1,22 +1,25 @@
 package com.hilight.studio
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Slider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
 
@@ -25,8 +28,21 @@ fun DeviceSignalsSection(store: Store) {
     val settings by store.deviceSignals.settings.collectAsStateWithLifecycle()
     val isCharging by store.isCharging.collectAsStateWithLifecycle()
     val batteryLevel by store.batteryLevel.collectAsStateWithLifecycle()
-    var editingLed by rememberSaveable { mutableIntStateOf(0) }
-
+    val ctx = LocalContext.current
+    var hasAccess by remember(ctx) { mutableStateOf(hasNotificationAccess(ctx)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { hasAccess = hasNotificationAccess(ctx) }
+    val previewKey by store.previewKey.collectAsStateWithLifecycle()
+    val launchPreview = rememberPreviewLauncher(store)
+    // Plays the look the real signal would show now, or stops it while it plays.
+    val test: @Composable (String, Int, () -> Ambient) -> Unit = { key, durationMs, look ->
+        val playing = previewKey == key
+        SmallButton(
+            stringResource(if (playing) R.string.common_stop else R.string.common_test),
+            modifier = Modifier.testTimeLeft(playing),
+        ) {
+            if (playing) store.stopPreview() else launchPreview(look(), durationMs, key)
+        }
+    }
     SectionTitle(
         stringResource(R.string.device_signals_title),
         trailing = {
@@ -39,122 +55,157 @@ fun DeviceSignalsSection(store: Store) {
         },
     )
     PixelCard {
-        Caption(stringResource(R.string.device_signals_description))
-        ToggleRow(stringResource(R.string.device_signals_charging), settings.chargingEnabled) {
-            store.deviceSignals.updateSettings { s -> s.copy(chargingEnabled = it) }
-        }
-        if (settings.chargingEnabled) {
-            ToggleRow(stringResource(R.string.device_signals_gauge), settings.chargingGauge) {
-                store.deviceSignals.updateSettings { s -> s.copy(chargingGauge = it) }
-            }
-            Caption(stringResource(if (settings.chargingGauge) R.string.device_signals_gauge_description else R.string.device_signals_charging_description))
-
-            ToggleRow(stringResource(R.string.device_signals_charging_247), settings.charging247) {
-                store.deviceSignals.updateSettings { s ->
-                    s.copy(
-                        charging247 = it,
-                        chargingGauge = if (it) true else s.chargingGauge,
-                        chargingBreathe = if (it && !s.chargingBreathe) true else s.chargingBreathe,
-                    )
-                }
-            }
-            Caption(stringResource(R.string.device_signals_charging_247_hint))
-
-            if (settings.chargingGauge || settings.charging247) {
-                ToggleRow(stringResource(R.string.setup_charging_breathe), settings.chargingBreathe) {
-                    store.deviceSignals.updateSettings { s -> s.copy(chargingBreathe = it) }
-                }
-                Caption(stringResource(R.string.setup_charging_breathe_hint))
-            }
-
-            ToggleRow(stringResource(R.string.device_signals_charging_per_led), settings.chargingPerLedEnabled) {
-                store.deviceSignals.updateSettings { s -> s.copy(chargingPerLedEnabled = it) }
-            }
-            if (settings.chargingPerLedEnabled) {
-                Caption(stringResource(R.string.device_signals_charging_per_led_hint))
-
-                val previewColors = remember(batteryLevel, settings.chargingPerLed, isCharging, settings.fullPercent) {
-                    chargingGaugeLook(settings, if (isCharging) batteryLevel else 100).perLed
-                }
-                val previewAmbient = remember(previewColors) {
-                    Ambient(pattern = Pattern.CUSTOM, perLed = previewColors)
-                }
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    HiLightDiscPreview(
-                        pattern = Pattern.CUSTOM,
-                        cfg = previewAmbient,
-                        active = true,
-                        modifier = Modifier.size(90.dp),
-                    )
-                }
-
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    settings.chargingPerLed.forEachIndexed { i, c ->
-                        LedSwatch(
-                            color = c,
-                            selected = i == editingLed,
-                            name = stringResource(R.string.style_led_number, i + 1),
-                            modifier = Modifier.weight(1f),
-                        ) { editingLed = i }
-                    }
-                }
-
-                ColorPicker(
-                    color = settings.chargingPerLed.getOrElse(editingLed) { Store.batteryGradientColor(editingLed, LED_COUNT) },
-                    onColor = { c ->
-                        val updated = settings.chargingPerLed.toMutableList()
-                        if (editingLed in updated.indices) {
-                            updated[editingLed] = c
-                            store.deviceSignals.updateSettings { s -> s.copy(chargingPerLed = updated) }
+        Text(stringResource(R.string.device_signals_description), style = MaterialTheme.typography.bodySmall)
+        Unfold(
+            open = settings.chargingEnabled,
+            control = {
+                ToggleRow(
+                    stringResource(R.string.device_signals_charging), settings.chargingEnabled,
+                    trailing = {
+                        test(DeviceSignals.OWNER_CHARGING, DeviceSignals.SIGNAL_DURATION_MS) {
+                            chargingLook(settings, store.deviceSignals.currentBatteryPercent())
                         }
                     },
-                    label = stringResource(R.string.style_led_number, editingLed + 1),
-                )
-
-                FilledTonalButton(
-                    onClick = {
-                        store.deviceSignals.updateSettings { s -> s.copy(chargingPerLed = Store.defaultBatteryColors()) }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    ButtonLabel(stringResource(R.string.setup_charging_reset_colors))
+                    store.deviceSignals.updateSettings { s -> s.copy(chargingEnabled = it) }
                 }
-            } else {
-                ColorPicker(
-                    settings.chargingColor,
-                    { color -> store.deviceSignals.updateSettings { it.copy(chargingColor = color) } },
-                    stringResource(R.string.device_signals_charging_color),
-                )
-            }
-
-            ColorPicker(
-                settings.chargedColor,
-                { color -> store.deviceSignals.updateSettings { it.copy(chargedColor = color) } },
-                stringResource(R.string.device_signals_charged_color),
-            )
-            Caption(stringResource(R.string.device_signals_full_percent, settings.fullPercent))
-            Slider(
-                value = settings.fullPercent.toFloat(),
-                onValueChange = { percent ->
-                    store.deviceSignals.updateSettings { it.copy(fullPercent = percent.roundToInt()) }
+            },
+        ) {
+            ChargingControls(settings, batteryLevel, store.deviceSignals::updateSettings)
+            ColorPicker(settings.chargedColor, { color -> store.deviceSignals.updateSettings { it.copy(chargedColor = color) } }, stringResource(R.string.device_signals_charged_color))
+            PixelSlider(
+                stringResource(R.string.device_signals_charged_level),
+                settings.fullPercent.toFloat(),
+                CHARGED_LEVEL_RANGE,
+                { level ->
+                    store.deviceSignals.updateSettings { it.copy(fullPercent = chargedLevelFromSlider(level)) }
                 },
-                valueRange = 1f..100f,
-                steps = 98,
-            )
+                steps = 9,
+            ) { stringResource(R.string.common_percent, it.roundToInt()) }
         }
-        ToggleRow(stringResource(R.string.device_signals_dnd), settings.dndEnabled) {
-            store.deviceSignals.updateSettings { s -> s.copy(dndEnabled = it) }
+        ToggleRow(
+            stringResource(R.string.device_signals_low_battery), settings.lowBatteryEnabled,
+            trailing = {
+                test(DeviceSignals.OWNER_LOW_BATTERY, DeviceSignals.LOW_BATTERY_DURATION_MS) { lowBatteryLook }
+            },
+        ) {
+            store.deviceSignals.updateSettings { s -> s.copy(lowBatteryEnabled = it) }
         }
-        if (settings.dndEnabled) {
-            Caption(stringResource(R.string.device_signals_dnd_description))
+        Unfold(
+            open = settings.dndEnabled,
+            control = {
+                ToggleRow(
+                    stringResource(R.string.device_signals_dnd), settings.dndEnabled,
+                    trailing = {
+                        test(DeviceSignals.OWNER_DND, DeviceSignals.SIGNAL_DURATION_MS) { dndSignalLook(settings) }
+                    },
+                ) {
+                    store.deviceSignals.updateSettings { s -> s.copy(dndEnabled = it) }
+                }
+            },
+        ) {
+            Text(stringResource(R.string.device_signals_dnd_description), style = MaterialTheme.typography.bodySmall)
             ColorPicker(settings.dndColor, { color -> store.deviceSignals.updateSettings { it.copy(dndColor = color) } })
         }
-        ToggleRow(stringResource(R.string.device_signals_calls), settings.callsEnabled) {
-            store.deviceSignals.updateSettings { s -> s.copy(callsEnabled = it) }
+        Unfold(
+            open = settings.callsEnabled,
+            control = {
+                ToggleRow(
+                    stringResource(R.string.device_signals_calls), settings.callsEnabled,
+                    trailing = {
+                        test(DeviceSignals.OWNER_CALL, DeviceSignals.CALL_DURATION_MS) { callSignalLook(settings) }
+                    },
+                ) {
+                    store.deviceSignals.updateSettings { s -> s.copy(callsEnabled = it) }
+                }
+            },
+        ) {
+            Text(stringResource(R.string.device_signals_calls_description), style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.device_signals_call_style))
+            Unfold(
+                open = settings.callPattern != Pattern.RAINBOW,
+                control = {
+                    PatternCarousel(
+                        selected = settings.callPattern,
+                        options = callPatterns,
+                        onSelect = { pattern -> store.deviceSignals.updateSettings { it.copy(callPattern = pattern) } },
+                    )
+                },
+            ) {
+                ColorPicker(settings.callColor, { color -> store.deviceSignals.updateSettings { it.copy(callColor = color) } })
+            }
         }
-        if (settings.callsEnabled) {
-            Caption(stringResource(R.string.device_signals_calls_description))
-            ColorPicker(settings.callColor, { color -> store.deviceSignals.updateSettings { it.copy(callColor = color) } })
+        if (settings.needsNotificationAccess(hasAccess)) {
+            FilledTonalButton(onClick = rememberNotificationAccessRequest()) {
+                ButtonLabel(stringResource(R.string.setup_open_notif_access), maxLines = 2)
+            }
         }
+    }
+}
+
+@Composable
+internal fun ChargingControls(
+    settings: DeviceSignalSettings,
+    batteryLevel: Int,
+    update: ((DeviceSignalSettings) -> DeviceSignalSettings) -> Unit,
+) {
+    // Each override hides only the controls it replaces. Turning it off restores the previous look.
+    val gauge = settings.chargingGauge || settings.charging247
+    var editingLed by rememberSaveable { mutableIntStateOf(0) }
+    ToggleRow(stringResource(R.string.device_signals_charging_247), settings.charging247) {
+        update { s -> s.copy(charging247 = it) }
+    }
+    if (settings.charging247) {
+        Caption(stringResource(R.string.device_signals_charging_247_hint))
+        ToggleRow(stringResource(R.string.setup_charging_breathe), settings.chargingBreathe) {
+            update { s -> s.copy(chargingBreathe = it) }
+        }
+        Caption(stringResource(R.string.setup_charging_breathe_hint))
+    } else {
+        ToggleRow(stringResource(R.string.device_signals_gauge), settings.chargingGauge) {
+            update { s -> s.copy(chargingGauge = it) }
+        }
+        Caption(stringResource(if (gauge) R.string.device_signals_gauge_description else R.string.device_signals_charging_description))
+    }
+    ToggleRow(stringResource(R.string.device_signals_charging_per_led), settings.chargingPerLedEnabled) {
+        update { s -> s.copy(chargingPerLedEnabled = it) }
+    }
+    if (settings.chargingPerLedEnabled) {
+        Caption(stringResource(R.string.device_signals_charging_per_led_hint))
+        val look = chargingLook(settings, batteryLevel)
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            HiLightDiscPreview(look.pattern, look, active = true, modifier = Modifier.size(90.dp))
+        }
+        LedPaletteEditor(settings.chargingPerLed, editingLed, { editingLed = it }) { colours ->
+            update { it.copy(chargingPerLed = colours) }
+        }
+        FilledTonalButton(
+            onClick = { update { it.copy(chargingPerLed = Store.defaultBatteryColors()) } },
+            modifier = Modifier.fillMaxWidth(),
+        ) { ButtonLabel(stringResource(R.string.setup_charging_reset_colors)) }
+        return
+    }
+    if (!gauge) {
+        Text(stringResource(R.string.device_signals_charging_style))
+        PatternCarousel(
+            selected = settings.chargingPattern,
+            options = chargingPatterns,
+            onSelect = { pattern -> update { it.copy(chargingPattern = pattern) } },
+        )
+        if (settings.chargingPattern == Pattern.RAINBOW) return
+    }
+    Unfold(
+        open = !settings.chargingColorByLevel,
+        control = {
+            ToggleRow(stringResource(R.string.device_signals_charging_by_level), settings.chargingColorByLevel) {
+                update { s -> s.copy(chargingColorByLevel = it) }
+            }
+        },
+    ) {
+        ColorPicker(
+            settings.chargingColor,
+            { color -> update { it.copy(chargingColor = color) } },
+            stringResource(R.string.device_signals_charging_color),
+        )
     }
 }
