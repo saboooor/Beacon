@@ -1,5 +1,6 @@
 package com.hilight.studio
 
+import com.hilight.core.StopRequest
 import android.app.NotificationManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -64,46 +65,54 @@ import kotlinx.coroutines.withContext
  * stopped and this app being uninstalled.
  *
  * The reset enumerates `/proc`, accepts only the exact helper entry point or Shizuku process name,
- * sends cooperative TERM, and waits up to 6.5 seconds for exact exit. That exceeds Engine's bounded
- * four-second stop path. Launch is in the same phone-shell command and is skipped on any survivor,
+ * asks each to stop with a [StopRequest] file, and waits up to 6.5 seconds for exact exit. That
+ * exceeds Engine's bounded four-second stop path. ART runs no cleanup on SIGTERM, so TERM is only
+ * the fallback after 4.5 seconds or when the request file can't be created. Launch is in the same phone-shell command and is skipped on any survivor,
  * so copying the setup command cannot create a second writer after a failed reset.
+ *
+ * Like the root cleanup in [RootCommand], the scan reads argv with the shell's own NUL-delimited
+ * `read` and only forks `readlink` for an empty cmdline that still has an executable. Forking `tr`
+ * per process and `readlink` per kernel thread took seconds on every pass. Patterns use `case`, so
+ * the body needs no quotes except the empty delimiter, which is the only difference between the
+ * POSIX and Windows Command Prompt versions. scripts/start-helper.sh carries the POSIX one.
  */
-private val ADB_PHONE_RESET =
-    "live=1; i=0; while [ ${'$'}i -lt 65 ] && [ -n \"${'$'}live\" ]; do live=\"\"; " +
-        "for d in /proc/[0-9]*; do p=${'$'}{d#/proc/}; " +
-        "c=${'$'}(tr \"\\000\" \" \" < ${'$'}d/cmdline 2>/dev/null); " +
-        "if [ -z \"${'$'}c\" ]; then e=${'$'}(readlink ${'$'}d/exe 2>/dev/null); " +
-        "x=${'$'}{e##*/}; if [ \"${'$'}x\" = app_process ] || " +
-        "[ \"${'$'}x\" = app_process32 ] || " +
-        "[ \"${'$'}x\" = app_process64 ]; then exit 1; fi; continue; fi; " +
-        "set -- ${'$'}c; " +
-        "x=${'$'}{1##*/}; if { { [ \"${'$'}x\" = app_process ] || " +
-        "[ \"${'$'}x\" = app_process32 ] || [ \"${'$'}x\" = app_process64 ]; } && " +
-        "[ \"${'$'}{2:-x}\" = / ] && " +
-        "[ \"${'$'}{3:-x}\" = com.hilight.core.AdbHelper ]; } || " +
-        "[ \"${'$'}{1:-x}\" = ${BuildConfig.APPLICATION_ID}:hilight ] || " +
-        "[ \"${'$'}{1:-x}\" = com.hilight.studio:hilight ]; then " +
-        "kill -TERM ${'$'}p 2>/dev/null || exit 1; live=1; fi; done; " +
-        "[ -n \"${'$'}live\" ] && sleep 0.1; i=${'$'}((i + 1)); done; " +
-        "[ -z \"${'$'}live\" ] || exit 1"
-
-private val ADB_PHONE_RESET_CMD =
-    "live=1; i=0; while [ ${'$'}i -lt 65 ] && [ ${'$'}live = 1 ]; do live=0; " +
-        "for d in /proc/[0-9]*; do p=${'$'}{d#/proc/}; " +
-        "c=${'$'}(tr '\\000' ' ' < ${'$'}d/cmdline 2>/dev/null); set -- ${'$'}c; " +
-        "if [ ${'$'}# -eq 0 ]; then e=${'$'}(readlink ${'$'}d/exe 2>/dev/null); " +
-        "x=${'$'}{e##*/}; if [ ${'$'}{x:-none} = app_process ] || " +
-        "[ ${'$'}{x:-none} = app_process32 ] || [ ${'$'}{x:-none} = app_process64 ]; " +
-        "then exit 1; fi; continue; fi; " +
-        "x=${'$'}{1##*/}; if { { [ ${'$'}x = app_process ] || " +
-        "[ ${'$'}x = app_process32 ] || [ ${'$'}x = app_process64 ]; } && " +
-        "[ ${'$'}{2:-x} = / ] && " +
-        "[ ${'$'}{3:-x} = com.hilight.core.AdbHelper ]; } || " +
-        "[ ${'$'}{1:-x} = ${BuildConfig.APPLICATION_ID}:hilight ] || " +
-        "[ ${'$'}{1:-x} = com.hilight.studio:hilight ]; then " +
-        "kill -TERM ${'$'}p 2>/dev/null || exit 1; live=1; fi; done; " +
+internal fun adbPhoneReset(emptyDelimiter: String, appId: String = BuildConfig.APPLICATION_ID): String {
+    val read = "IFS= read -r -d $emptyDelimiter"
+    val appProcess = "app_process|app_process32|app_process64"
+    return "live=1; i=0; while [ ${'$'}i -lt 65 ] && [ ${'$'}live = 1 ]; do live=0; " +
+        "for d in /proc/[0-9]*; do p=${'$'}{d#/proc/}; a=; b=; c=; " +
+        "{ $read a; case ${'$'}{a##*/} in $appProcess) $read b; $read c;; esac; } " +
+        "2>/dev/null < ${'$'}d/cmdline; " +
+        // Empty argv: a kernel thread (no executable, skipped without a fork) or an unreadable
+        // process. An unreadable app_process cannot be proven harmless, so fail closed.
+        "case x${'$'}a in x) [ -e ${'$'}d/exe ] || continue; " +
+        "e=${'$'}(readlink ${'$'}d/exe 2>/dev/null); " +
+        "case ${'$'}{e##*/} in $appProcess) exit 1;; esac; continue;; esac; " +
+        "case ${'$'}{a##*/}:${'$'}b:${'$'}c in " +
+        "app_process:/:com.hilight.core.AdbHelper|app_process32:/:com.hilight.core.AdbHelper|" +
+        "app_process64:/:com.hilight.core.AdbHelper) ;; " +
+        "*) case ${'$'}a in $appId:hilight) ;; *) continue;; esac;; esac; " +
+        // Ask it to clean up the LEDs and exit (ART runs no cleanup on SIGTERM). TERM is the
+        // fallback when the request can't be made or after 4.5 s. A pid that exits between the
+        // scan and kill is not a failure.
+        "f=${StopRequest.DIR}/${StopRequest.PREFIX}${'$'}p; " +
+        // The request is named by the process's start time (field 22 of its stat), so only that
+        // exact process acts on it; it is published again each pass (review 3 #10, review 4 #5).
+        "if [ ${'$'}i -lt 45 ] && ${RootCommand.shellStopRequest("${'$'}d/stat", "${'$'}f")}; then :; " +
+        // A signal goes only to a pid that still has the identity this pass read (review 5 #5).
+        "else x=; y=; z=; { $read x; case ${'$'}{x##*/} in $appProcess) $read y; $read z;; esac; } " +
+        "2>/dev/null < ${'$'}d/cmdline; case ${'$'}x:${'$'}y:${'$'}z in ${'$'}a:${'$'}b:${'$'}c) " +
+        "kill -TERM ${'$'}p 2>/dev/null || [ ! -d ${'$'}d ] || exit 1;; esac; fi; live=1; done; " +
         "[ ${'$'}live = 1 ] && sleep 0.1; i=${'$'}((i + 1)); done; " +
+        "rm -f ${StopRequest.DIR}/${StopRequest.PREFIX}* 2>/dev/null; " +
         "[ ${'$'}live = 0 ] || exit 1"
+}
+
+/** For a single-quoted `adb shell '...'` argument. */
+internal val ADB_PHONE_RESET = adbPhoneReset("\"\"")
+
+/** For a double-quoted Windows Command Prompt argument. */
+private val ADB_PHONE_RESET_CMD = adbPhoneReset("''")
 
 val ADB_RESET =
     "adb shell '$ADB_PHONE_RESET'"
@@ -126,7 +135,8 @@ val ADB_COMMAND =
         "instance=adb-${'$'}(cat /proc/sys/kernel/random/uuid); " +
         "CLASSPATH=${'$'}(pm path ${BuildConfig.APPLICATION_ID} | head -1 | cut -d: -f2) " +
         "nohup app_process / com.hilight.core.AdbHelper --owner adb " +
-        "--instance \"${'$'}instance\" --exclusive --dir \"/storage/emulated/0/Android/data/${BuildConfig.APPLICATION_ID}/files/hilight\" > /data/local/tmp/hilight.log 2>&1 &'"
+        "--instance \"${'$'}instance\" --exclusive --dir ${Bridge.DEVICE_DIR} " +
+        "> /data/local/tmp/hilight.log 2>&1 &'"
 
 /** The same pair for Windows Command Prompt, which does not understand single quotes. */
 val ADB_COMMAND_CMD =
@@ -134,7 +144,8 @@ val ADB_COMMAND_CMD =
         "instance=adb-${'$'}(cat /proc/sys/kernel/random/uuid); " +
         "CLASSPATH=${'$'}(pm path ${BuildConfig.APPLICATION_ID} | head -1 | cut -d: -f2) " +
         "nohup app_process / com.hilight.core.AdbHelper --owner adb " +
-        "--instance ${'$'}instance --exclusive --dir /storage/emulated/0/Android/data/${BuildConfig.APPLICATION_ID}/files/hilight > /data/local/tmp/hilight.log 2>&1 &\""
+        "--instance ${'$'}instance --exclusive --dir ${Bridge.DEVICE_DIR} " +
+        "> /data/local/tmp/hilight.log 2>&1 &\""
 
 @Composable
 fun SetupScreen(store: Store) {
