@@ -714,6 +714,23 @@ private fun offersConversations(store: Store, app: InstalledApp): Boolean =
     app.pkg != AppRule.ANY_APP &&
         (store.conversationsFor(app.pkg).isNotEmpty() || MessagingApps.looksLikeMessaging(app.pkg))
 
+@Composable
+internal fun RulePreviewSwitch(
+    look: Ambient,
+    enabled: Boolean,
+    switchName: String,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        RuleDiscPreview(look, active = enabled, modifier = Modifier.size(68.dp))
+        Switch(
+            checked = enabled,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.semantics { contentDescription = switchName },
+        )
+    }
+}
+
 /**
  * One rule.
  *
@@ -767,16 +784,18 @@ private fun RuleCard(
                 Column {
                     if (perChat) {
                         Caption(ruleLabel(rule))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
+                        // Let the badge wrap when the name and ring leave too little room.
+                        FlowRow(
+                            itemVerticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text(
                                 rule.conversationName ?: ruleLabel(rule),
                                 style = MaterialTheme.typography.titleMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false).semantics { heading() },
+                                modifier = Modifier.semantics { heading() },
                             )
                             // The rule's own field is consulted alongside the learned chat because
                             // the learned list is not a reliable source for this: it is capped at
@@ -842,21 +861,15 @@ private fun RuleCard(
                 R.string.common_rule_switch,
                 if (perChat) rule.conversationName ?: ruleLabel(rule) else ruleLabel(rule),
             )
-            Switch(
-                checked = rule.enabled,
-                onCheckedChange = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onToggle(it)
-                },
-                modifier = Modifier.semantics { contentDescription = switchName },
-            )
+            RulePreviewSwitch(
+                look = rule.effectiveLook(shownColor, notificationBoostPct),
+                enabled = rule.enabled,
+                switchName = switchName,
+            ) {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onToggle(it)
+            }
         }
-        LedStrip(
-            rule.pattern,
-            rule.effectiveLook(shownColor, notificationBoostPct),
-            active = rule.enabled,
-            heightDp = 34,
-        )
         if (onMove == null) {
             ButtonGroup { buttonModifier ->
                 FilledTonalButton(onClick = onEdit, modifier = buttonModifier) {
@@ -1038,6 +1051,7 @@ internal val EDITOR_DIALOG = DialogProperties(dismissOnClickOutside = false)
 /** The scrolling form of a rule editor, with its test button always in reach right below it. */
 @Composable
 internal fun RuleEditorForm(
+    look: Ambient,
     testing: Boolean,
     onTest: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
@@ -1049,8 +1063,14 @@ internal fun RuleEditorForm(
                 .heightIn(max = 520.dp)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp),
-            content = content,
-        )
+        ) {
+            RuleDiscPreview(
+                look,
+                active = true,
+                modifier = Modifier.align(Alignment.CenterHorizontally).size(104.dp),
+            )
+            content()
+        }
         TestButton(testing, onTest, Modifier.fillMaxWidth(), stringResource(R.string.rules_test_on_leds))
     }
 }
@@ -1145,13 +1165,11 @@ internal fun RuleEditorDialog(
             TextButton(onClick = onDismiss) { ButtonLabel(stringResource(R.string.common_cancel)) }
         },
         text = {
-            RuleEditorForm(testing, onTest = { onTest(r) }) {
-                LedStrip(
-                    r.pattern,
-                    previewRule.effectiveLook(previewRule.color, notificationBoostPct),
-                    heightDp = 38,
-                )
-
+            RuleEditorForm(
+                look = previewRule.effectiveLook(previewRule.color, notificationBoostPct),
+                testing = testing,
+                onTest = { onTest(r) },
+            ) {
                 if (r.isConversationRule) {
                     // A per-chat rule is resolved from a posted notification, so "while open" has
                     // nothing to read a sender out of. Offering it here would only let the user

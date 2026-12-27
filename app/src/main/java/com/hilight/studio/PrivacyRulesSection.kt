@@ -21,7 +21,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,8 +32,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -126,18 +123,12 @@ private fun PrivacyRuleCard(
                     stringResource(R.string.privacy_microphone_active)
                 else stringResource(R.string.privacy_camera_active),
             )
-            Switch(
-                checked = rule.enabled,
-                onCheckedChange = { onToggle() },
-                modifier = Modifier.semantics { contentDescription = switchName },
-            )
+            RulePreviewSwitch(
+                look = rule.effectiveLook(),
+                enabled = rule.enabled,
+                switchName = switchName,
+            ) { onToggle() }
         }
-        LedStrip(
-            rule.pattern,
-            rule.effectiveLook(),
-            active = rule.enabled,
-            heightDp = 34,
-        )
         ButtonGroup { buttonModifier ->
             FilledTonalButton(onClick = onEdit, modifier = buttonModifier) {
                 ButtonLabel(stringResource(R.string.common_edit))
@@ -250,7 +241,7 @@ fun PrivacyRuleEditorDialog(
             }
         },
         text = {
-            RuleEditorForm(testing, onTest = { onTest(edited) }) {
+            RuleEditorForm(edited.effectiveLook(), testing, onTest = { onTest(edited) }) {
                 val microphone = stringResource(R.string.privacy_microphone)
                 val camera = stringResource(R.string.privacy_camera)
                 SegmentedSelector(

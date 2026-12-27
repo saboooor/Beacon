@@ -3,7 +3,7 @@ package com.hilight.studio
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Test on a gradient privacy rule sends both colours, as the card strip shows them. */
+/** Test on a gradient privacy rule sends both colours shown in its preview. */
 class PrivacyRuleLookTest {
     @Test
     fun `the look carries both gradient colours and the timing`() {

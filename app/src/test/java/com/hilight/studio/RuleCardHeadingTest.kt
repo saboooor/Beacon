@@ -1,9 +1,13 @@
 package com.hilight.studio
 
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
 import com.hilight.studio.Fixtures.set
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -17,7 +21,7 @@ class RuleCardHeadingTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
-    fun `app and chat rule titles are headings`() {
+    fun `app and chat headings and ring previews stay accessible when a rule is switched off`() {
         val store = Fixtures.freshStore()
         store.set("_rules", Fixtures.rules())
         compose.mainClock.autoAdvance = false    // the LED previews animate forever
@@ -29,5 +33,13 @@ class RuleCardHeadingTest {
         compose.mainClock.advanceTimeBy(500)
         compose.onNode(hasText("Family") and isHeading(), useUnmergedTree = true).assertExists()
         compose.onNode(hasText("Gmail") and isHeading(), useUnmergedTree = true).assertExists()
+
+        val ring = compose.onNodeWithContentDescription("Preview of Heartbeat across eight LEDs")
+            .getUnclippedBoundsInRoot()
+        assertEquals(ring.right - ring.left, ring.bottom - ring.top)
+        compose.onNodeWithContentDescription("Family rule").performClick()
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithContentDescription("Preview off: Heartbeat").assertExists()
+        compose.onNodeWithContentDescription("Preview of Pulse across eight LEDs").assertExists()
     }
 }

@@ -488,7 +488,13 @@ private fun rememberOnScreen(): Pair<Boolean, Modifier> {
     return onScreen to Modifier.onGloballyPositioned { onScreen = !it.boundsInWindow().isEmpty }
 }
 
-/** Compact strip used on rule cards: an abstraction of the array, one dot per addressable LED. */
+@Composable
+private fun ledPreviewLabel(pattern: Pattern, active: Boolean): String = stringResource(
+    if (active) R.string.hero_strip_preview else R.string.hero_strip_off,
+    stringResource(pattern.labelRes),
+)
+
+/** Linear preview on the Style tab, with one dot per addressable LED. */
 @Composable
 fun LedStrip(
     pattern: Pattern,
@@ -499,9 +505,7 @@ fun LedStrip(
 ) {
     val (onScreen, tracking) = rememberOnScreen()
     val frame = rememberLedFrame(pattern, cfg, active && onScreen)
-    val patternName = stringResource(pattern.labelRes)
-    val label = if (active) stringResource(R.string.hero_strip_preview, patternName)
-    else stringResource(R.string.hero_strip_off, patternName)
+    val label = ledPreviewLabel(pattern, active)
     Canvas(
         modifier
             .fillMaxWidth()
@@ -686,6 +690,25 @@ fun HiLightDiscPreview(
     active: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val label = if (active) stringResource(R.string.hero_showing, stringResource(pattern.labelRes))
+    else stringResource(R.string.hero_array_off)
+    PatternDiscPreview(pattern, cfg, active, modifier, label)
+}
+
+/** Keep the pattern name available to TalkBack even when the rule is disabled. */
+@Composable
+internal fun RuleDiscPreview(look: Ambient, active: Boolean, modifier: Modifier) {
+    PatternDiscPreview(look.pattern, look, active, modifier, ledPreviewLabel(look.pattern, active))
+}
+
+@Composable
+private fun PatternDiscPreview(
+    pattern: Pattern,
+    cfg: Ambient,
+    active: Boolean,
+    modifier: Modifier,
+    label: String,
+) {
     val (onScreen, tracking) = rememberOnScreen()
     val frame = rememberLedFrame(pattern, cfg, active && onScreen)
     val bloom = animateFloatAsState(
@@ -693,10 +716,6 @@ fun HiLightDiscPreview(
         animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessLow),
         label = "disc_preview_bloom",
     )
-    val patternName = stringResource(pattern.labelRes)
-    val label = if (active) stringResource(R.string.hero_showing, patternName)
-    else stringResource(R.string.hero_array_off)
-
     DiscCanvas(modifier.then(tracking), label, bloom) { frame.value }
 }
 
