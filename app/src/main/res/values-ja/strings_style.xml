@@ -34,7 +34,7 @@
     <!-- "Per-LED colours" -->
     <string name="style_per_led_colours">LED ごとの色</string>
     <!-- "LED 1 is next to the flash." -->
-    <string name="style_per_led_hint">LED 1 はフラッシュの隣です。</string>
+    <string name="style_per_led_hint">プレビューのライトをタップして色を変更します。</string>
     <!-- "LED %1$d" — both halves stay as they are, so this is the source string -->
     <string name="style_led_number">LED %1$d</string>
 
@@ -125,7 +125,7 @@
     <string name="music_bass">低音</string>
     <string name="music_meter_hint">音が大きくなるほど、時計回りに点灯するLEDが増えます。</string>
     <string name="music_bass_hint">200 Hz未満の低音に合わせて、8個のLEDが一斉に明滅します。</string>
-    <string name="music_bands_hint">LEDを選び、反応する周波数帯を指定します。プレビューの一番上がLED 1で、時計回りに並んでいます。</string>
+    <string name="music_bands_hint">プレビューのライトをタップし、反応する周波数帯を選びます。</string>
     <string name="music_reset">リセット</string>
     <string name="music_assignment">LED %1$d · %2$s</string>
     <string name="music_band_low">%1$d Hz未満</string>

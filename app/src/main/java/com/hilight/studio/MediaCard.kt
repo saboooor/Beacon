@@ -50,12 +50,18 @@ private fun formatPlaybackTime(ms: Long): String {
 
 @Composable
 fun MediaCard(store: Store) {
-    val currentMedia by store.mediaTracker.currentMedia.collectAsStateWithLifecycle()
+    val currentMedia = store.mediaTracker.currentMedia.collectAsStateWithLifecycle().value
     val mediaSyncEnabled by store.mediaSyncEnabled.collectAsStateWithLifecycle()
     val mediaTrackProgressEnabled by store.mediaTrackProgressEnabled.collectAsStateWithLifecycle()
     val music by store.musicLook.collectAsStateWithLifecycle()
     val visualizing = music.style != MusicStyle.OFF
     val isSample = store.mediaTracker.isSampleMode()
+    val demo = isSample && !mediaSyncEnabled
+    val levels = if (visualizing && currentMedia != null) {
+        store.musicVisualizer.levels.collectAsStateWithLifecycle()
+    } else null
+    var showRawColors by remember(currentMedia != null) { mutableStateOf(false) }
+    val displayColors = if (showRawColors) currentMedia?.rawColors else currentMedia?.colors
 
     var tick by remember { mutableLongStateOf(0L) }
     LaunchedEffect(currentMedia?.isPlaying) {
@@ -80,11 +86,8 @@ fun MediaCard(store: Store) {
         )
         Caption(stringResource(R.string.media_card_caption))
 
-        if (currentMedia != null) {
-            val media = currentMedia!!
-            var showRawColors by remember { mutableStateOf(false) }
-            val displayColors = if (showRawColors) media.rawColors else media.colors
-
+        if (currentMedia != null && displayColors != null) {
+            val media = currentMedia
             val isProgressMode = !visualizing && mediaTrackProgressEnabled && media.durationMs > 0L
             val currentProgress = if (tick >= 0) media.progress else 0f
             val previewColors = if (isProgressMode) {
@@ -167,23 +170,24 @@ fun MediaCard(store: Store) {
                     }
                 }
 
-                // 8-LED Preview Disc
-                val levels = if (visualizing) store.musicVisualizer.levels.collectAsStateWithLifecycle() else null
-                val status by store.musicVisualizer.status.collectAsStateWithLifecycle()
-                if (levels != null && (isSample || status != MusicStatus.IDLE)) {
-                    MusicDiscPreview(
-                        palette = displayColors,
-                        levels = levels,
-                        demo = music.takeIf { isSample && !mediaSyncEnabled },
-                        modifier = Modifier.size(64.dp),
-                    )
-                } else {
-                    HiLightDiscPreview(
-                        pattern = Pattern.CUSTOM,
-                        cfg = previewAmbient,
-                        active = true,
-                        modifier = Modifier.size(50.dp),
-                    )
+                // Bands has a full-size interactive preview next to its frequency picker.
+                if (music.style != MusicStyle.BANDS) {
+                    val status by store.musicVisualizer.status.collectAsStateWithLifecycle()
+                    if (levels != null && (isSample || status != MusicStatus.IDLE)) {
+                        MusicDiscPreview(
+                            palette = displayColors,
+                            levels = levels,
+                            demo = music.takeIf { demo },
+                            modifier = Modifier.size(64.dp),
+                        )
+                    } else {
+                        HiLightDiscPreview(
+                            pattern = Pattern.CUSTOM,
+                            cfg = previewAmbient,
+                            active = true,
+                            modifier = Modifier.size(50.dp),
+                        )
+                    }
                 }
             }
 
@@ -253,7 +257,7 @@ fun MediaCard(store: Store) {
         }
         Caption(stringResource(R.string.media_sync_hint))
 
-        MusicLookControls(music, currentMedia?.colors, store::setMusicLook)
+        MusicLookControls(music, displayColors, levels, demo, store::setMusicLook)
         if (visualizing) {
             MusicAccessControls(store, isSample, mediaSyncEnabled)
         } else {

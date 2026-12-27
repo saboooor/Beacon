@@ -95,8 +95,8 @@ Open **Style → Now playing media**. Choose a visualizer and tap **Preview samp
 with simulated levels. The sample is silent and needs no audio access.
 
 - **Meter** fills the ring clockwise as the music gets louder.
-- **Bands** assigns eight ranges from bass to treble. Tap an LED and choose a frequency range.
-  Multiple LEDs can follow the same band. LED 1 is at the top of the preview.
+- **Bands** lets you tap a light on the ring to choose its frequency range. LED 1 is at the top
+  and the rest follow clockwise. Multiple LEDs can follow the same band.
 - **Bass** pulses all eight LEDs together below 200 Hz.
 - **Off** restores the usual album colours and your saved track progress setting.
 

@@ -8,8 +8,14 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
@@ -21,7 +27,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
@@ -37,6 +48,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.round
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -346,11 +358,7 @@ private fun DrawScope.drawHiLightDisc(colors: IntArray, center: Offset, radius: 
         for (i in 0 until n) {
             val c = Color(colors[i])
             if ((c.red + c.green + c.blue) / 3f <= 0.01f) continue
-            val angle = (i.toFloat() / n) * 2f * Math.PI.toFloat() - Math.PI.toFloat() / 2f
-            val pos = Offset(
-                center.x + cos(angle) * radius * 0.46f,
-                center.y + sin(angle) * radius * 0.46f,
-            )
+            val pos = center + ledOffset(i, n, radius * 0.46f)
             drawCircle(
                 brush = Brush.radialGradient(
                     listOf(c.copy(alpha = 0.75f * bloom), c.copy(alpha = 0f)),
@@ -528,6 +536,14 @@ fun LedStrip(
     }
 }
 
+// LED 1 sits at twelve o'clock. The drawing and touch targets follow the same physical order.
+private fun ledOffset(index: Int, count: Int, radius: Float): Offset {
+    val angle = index.toFloat() / count * 2f * Math.PI.toFloat() - Math.PI.toFloat() / 2f
+    return Offset(cos(angle) * radius, sin(angle) * radius)
+}
+
+private const val LED_ORBIT = 0.61f
+
 private fun DrawScope.drawHiLight8LedRing(
     colors: IntArray,
     center: Offset,
@@ -593,15 +609,11 @@ private fun DrawScope.drawHiLight8LedRing(
     )
 
     // 2. The 8 distinct LEDs
-    val ringRadius = outerRadius * 0.61f
+    val ringRadius = outerRadius * LED_ORBIT
     val ledRadius = outerRadius * 0.16f
 
     for (i in 0 until n) {
-        val angle = (i.toFloat() / n) * 2f * Math.PI.toFloat() - (Math.PI.toFloat() / 2f)
-        val pos = Offset(
-            center.x + cos(angle) * ringRadius,
-            center.y + sin(angle) * ringRadius,
-        )
+        val pos = center + ledOffset(i, n, ringRadius)
 
         val rawColor = if (i < colors.size) Color(colors[i]) else Color.Black
         val lum = ((rawColor.red + rawColor.green + rawColor.blue) / 3f).coerceIn(0f, 1f)
@@ -696,6 +708,18 @@ internal fun MusicDiscPreview(
     modifier: Modifier,
 ) {
     val (onScreen, tracking) = rememberOnScreen()
+    val frame = rememberDiscFrame(palette, levels, demo, onScreen, showIdlePalette = false)
+    DiscCanvas(modifier.then(tracking), stringResource(R.string.music_visualizer), null, frame)
+}
+
+@Composable
+private fun rememberDiscFrame(
+    palette: List<Int>,
+    levels: State<Long?>?,
+    demo: MusicLook?,
+    onScreen: Boolean,
+    showIdlePalette: Boolean,
+): () -> IntArray {
     val sample = remember { mutableLongStateOf(0L) }
     LaunchedEffect(onScreen, demo) {
         if (onScreen && demo != null) {
@@ -710,10 +734,56 @@ internal fun MusicDiscPreview(
     }
     val colors = remember(palette) { palette.toIntArray() }
     // Read the changing state in the draw phase so the surrounding media card stays still.
-    DiscCanvas(modifier.then(tracking), stringResource(R.string.music_visualizer), null) {
-        if (!onScreen) DARK_FRAME else {
-            val gains = if (demo != null) sample.longValue else levels.value ?: 0L
-            colors.copyOf().also { com.hilight.core.MusicFrame.apply(it, gains) }
+    return {
+        val gains = if (demo != null) sample.longValue else levels?.value
+        when {
+            !onScreen -> DARK_FRAME
+            gains == null -> if (showIdlePalette) colors else DARK_FRAME
+            else -> colors.copyOf().also { com.hilight.core.MusicFrame.apply(it, gains) }
+        }
+    }
+}
+
+/** Keep the selected socket visible even when its band is silent or its colour is black. */
+@Composable
+internal fun LedSelector(
+    colours: List<Int>,
+    editingLed: Int,
+    onSelect: (Int) -> Unit,
+    levels: State<Long?>? = null,
+    demo: MusicLook? = null,
+) {
+    val (onScreen, tracking) = rememberOnScreen()
+    val frame = rememberDiscFrame(colours, levels, demo, onScreen, showIdlePalette = true)
+    val haptics = LocalHapticFeedback.current
+    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        val diameter = minOf(maxWidth, 248.dp)
+        val bezel = diameter * 0.46f
+        val orbit = bezel * LED_ORBIT
+        Box(
+            Modifier.size(diameter).then(tracking).selectableGroup().drawBehind {
+                drawHiLight8LedRing(frame(), center, bezel.toPx(), bloom = 1f)
+                val selected = center + ledOffset(editingLed, LED_COUNT, orbit.toPx())
+                val rim = bezel.toPx() * 0.21f
+                drawCircle(Color.Black, rim, selected, style = Stroke(5.dp.toPx()))
+                drawCircle(Color.White, rim, selected, style = Stroke(2.5.dp.toPx()))
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            repeat(LED_COUNT) { index ->
+                val label = stringResource(R.string.style_led_number, index + 1)
+                Box(
+                    Modifier
+                        .absoluteOffset { ledOffset(index, LED_COUNT, orbit.toPx()).round() }
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .selectable(selected = index == editingLed, role = Role.RadioButton) {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onSelect(index)
+                        }
+                        .semantics { contentDescription = label },
+                )
+            }
         }
     }
 }
