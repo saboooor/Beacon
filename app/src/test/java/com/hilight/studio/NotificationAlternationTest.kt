@@ -1,5 +1,6 @@
 package com.hilight.studio
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -40,6 +41,41 @@ class NotificationAlternationTest {
         val defaultRule = AppRule("com.test", "Test")
         assertFalse(defaultRule.stayUntilDismissed)
         assertTrue(defaultRule.copy(stayUntilDismissed = true).stayUntilDismissed)
+    }
+
+    @Test
+    fun `notification boost follows each rotation without changing saved rules or foreground looks`() {
+        val rule = rule1.copy(stayUntilDismissed = true, useAppColor = true, pattern = Pattern.CHASE)
+        val icon = 0xFF005500.toInt()
+        val active = Store.ActiveNotificationAlert("key", rule, icon)
+        val boosted = active.alertJson(5, 4000, 100)
+        assertEquals(100, boosted.getInt("notificationBoostPct"))
+        assertEquals(icon, boosted.getInt("color"))
+        assertFalse(active.alertJson(6, 4000).has("notificationBoostPct"))
+        assertFalse(rule.effectiveLook(icon, 100).toPrefsJson().has("notificationBoostPct"))
+        assertFalse(rule.copy(trigger = Trigger.FOREGROUND).effectiveLook(icon, 100).toJson().has("notificationBoostPct"))
+
+        val renderer = com.hilight.core.Renderer()
+        for (step in 0 until LED_COUNT) {
+            val expected = IntArray(LED_COUNT) { if (it == step) 0xFF00FF00.toInt() else 0xFF000000.toInt() }
+            assertArrayEquals(expected, renderer.frame(boosted, step * 100L, LED_COUNT))
+        }
+    }
+
+    @Test
+    fun `boosted notification previews match device motion and dark rests`() {
+        val renderer = com.hilight.core.Renderer()
+        for (pattern in listOf(Pattern.HEARTBEAT, Pattern.WAVE, Pattern.GLITCH, Pattern.BREATHE)) {
+            val rule = rule2.copy(pattern = pattern, speedMs = 1000)
+            val look = rule.effectiveLook(rule.color, 75)
+            val alert = Bridge.lookAlertJson(1, look, 4000, AlertSource.NOTIFICATION)
+            for (time in 0L..1000L step 10L) {
+                assertArrayEquals(renderer.frame(alert, time, LED_COUNT), Renderer.frame(pattern, time, look))
+            }
+            if (pattern == Pattern.HEARTBEAT) {
+                assertTrue(renderer.frame(alert, 650L, LED_COUNT).all { it and 0xFFFFFF == 0 })
+            }
+        }
     }
 
     private val pending = PersistentNotifications()

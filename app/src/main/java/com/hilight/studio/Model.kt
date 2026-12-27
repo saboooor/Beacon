@@ -93,10 +93,13 @@ data class Ambient(
     val randomSaturation: Float = 1f,
     val rotateMs: Int = 0,
     val rotateFade: Boolean = false,
+    /** Applied at playback and preview time only. Saved looks and rule backups stay portable. */
+    val notificationBoostPct: Int = 0,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("mode", pattern.key)
         put("brightness", brightness.toDouble())
+        if (notificationBoostPct > 0) put("notificationBoostPct", notificationBoostPct)
         put("speedMs", speedMs)
         put("spread", rainbowSpread)
         put("randomIntervalMs", randomIntervalMs)
@@ -205,10 +208,13 @@ data class AppRule(
     /** Exclusions apply only to catch-all rules, leaving explicit app rules independent. */
     val excludedPackages: Set<String> = emptySet(),
 ) {
-    fun effectiveLook(colorOverride: Int = color): Ambient =
+    fun effectiveLook(colorOverride: Int = color): Ambient = effectiveLook(colorOverride, 0)
+
+    internal fun effectiveLook(colorOverride: Int, notificationBoostPct: Int): Ambient =
         (look ?: Ambient(secondColor = colorOverride, randomIntervalMs = 500)).copy(
-        pattern = pattern, color = colorOverride, speedMs = speedMs, brightness = brightness,
-    )
+            pattern = pattern, color = colorOverride, speedMs = speedMs, brightness = brightness,
+            notificationBoostPct = if (trigger == Trigger.NOTIFICATION) notificationBoostPct else 0,
+        )
 
     fun withLook(value: Ambient): AppRule = copy(
         look = value, pattern = value.pattern, color = value.color,

@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -418,6 +419,10 @@ class Store private constructor(private val app: Context) {
         MutableStateFlow(prefs.getInt("notifAlternateIntervalMs", 4000).coerceIn(2000, 10000))
     val notifAlternateIntervalMs: StateFlow<Int> = _notifAlternateIntervalMs.asStateFlow()
 
+    private val _notificationBoostPct =
+        MutableStateFlow(prefs.getInt("notificationBoostPct", 0).coerceIn(0, 100))
+    val notificationBoostPct: StateFlow<Int> = _notificationBoostPct.asStateFlow()
+
     private var lastGuardEffects: GuardEffects
     private val _suppression = MutableStateFlow<Suppression?>(null)
     val suppression: StateFlow<Suppression?> = _suppression.asStateFlow()
@@ -533,8 +538,8 @@ class Store private constructor(private val app: Context) {
         val rule: AppRule,
         val color: Int,
     ) {
-        internal fun alertJson(id: Long, interval: Int) = Bridge.lookAlertJson(
-            id, rule.effectiveLook(color), interval, AlertSource.NOTIFICATION,
+        internal fun alertJson(id: Long, interval: Int, boostPct: Int = 0) = Bridge.lookAlertJson(
+            id, rule.effectiveLook(color, boostPct), interval, AlertSource.NOTIFICATION,
         )
     }
     private var handoffAwaitingRetry = false
@@ -827,6 +832,14 @@ class Store private constructor(private val app: Context) {
         rules = _rules.value,
         globalFaceDownOnly = _faceDownOnly.value,
     )
+
+    // Pick this up on the next alert or rotation. Dragging must not restart an animation or timer.
+    fun setNotificationBoostPct(value: Int) {
+        val percent = value.coerceIn(0, 100)
+        if (_notificationBoostPct.value == percent) return
+        _notificationBoostPct.value = percent
+        prefs.edit { putInt("notificationBoostPct", percent) }
+    }
 
     fun setNotifAlternateIntervalMs(v: Int) {
         val clamped = v.coerceIn(2000, 10000)
@@ -1615,7 +1628,7 @@ class Store private constructor(private val app: Context) {
         holdAlert(
             alert = Bridge.lookAlertJson(
                 id = Bridge.nextAlertId(),
-                look = rule.effectiveLook(color),
+                look = rule.effectiveLook(color, _notificationBoostPct.value),
                 durationMs = rule.durationMs,
                 source = AlertSource.NOTIFICATION,
             ),
@@ -1697,7 +1710,9 @@ class Store private constructor(private val app: Context) {
             activeAlertSource = AlertSource.NOTIFICATION
             activeAlertFaceDownGated = current.rule.onlyWhenFaceDown
             activeAlertScreenOffGated = current.rule.onlyWhenScreenOff
-            activeAlert = current.alertJson(Bridge.nextAlertId(), _notifAlternateIntervalMs.value)
+            activeAlert = current.alertJson(
+                Bridge.nextAlertId(), _notifAlternateIntervalMs.value, _notificationBoostPct.value,
+            )
             send(_enabled.value, activeAlert, arm = false)
         } else if (showingPersistent || restore) {
             if (showingPersistent) clearAlertSlot()
