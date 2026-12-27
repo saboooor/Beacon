@@ -314,7 +314,9 @@
     <string name="rules_backup_privacy">このファイルにはルールに保存されたアプリ名、連絡先・チャット名、チャットID、キーワード条件が含まれます。通知履歴は含まれません。個人情報として保管してください。書き出しますか？</string>
     <string name="rules_backup_exported">ルールを書き出しました。ファイルを安全に保管してください。</string>
     <string name="rules_backup_failed">バックアップを完了できませんでした。対応する1 MB以下のルールファイルか確認してください。既存のルールは上書きされません。同じIDで設定が異なる場合は先に解決してください。</string>
-    <string name="rules_import_confirm">%1$d件のルールを読み込みますか？既存のルールは変更されません。同一のルールはスキップされ、競合がある場合は読み込みを中止します。有効状態と一致条件も復元されます。</string>
+    <plurals name="rules_import_confirm">
+        <item quantity="other">%1$d件のルールを読み込みますか？既存のルールは変更されません。同一のルールはスキップされ、内容が異なる場合は保存済みのルールを残します。有効状態と一致条件も復元されます。</item>
+    </plurals>
     <string name="rules_import_done">%1$d件を追加し、既存の%2$d件をスキップしました。</string>
     <string name="rules_group">%1$s · %2$d件のルール</string>
     <string name="rules_move_up">上へ</string>
@@ -328,4 +330,28 @@
     <plurals name="rules_import_conflicts">
         <item quantity="other">バックアップと内容が異なる%1$d件は保存済みのルールを残しました：%2$s</item>
     </plurals>
+    <string name="rules_blocked_notification">通知時ルールには通知へのアクセスが必要です。</string>
+    <string name="rules_blocked_off">Beacon がオフのため、ルールは点灯しません。</string>
+    <string name="rules_blocked_usage">「アプリ表示中」ルールには使用状況へのアクセスが必要です。</string>
+    <string name="rules_card_app_colour">アプリアイコンの色</string>
+    <string name="rules_card_random_colour">ランダムな色</string>
+    <string name="rules_card_reminders">繰り返し通知</string>
+    <string name="rules_card_summary_colour">%1$s · %2$s · %3$s</string>
+    <string name="rules_copy_replace_warning">保存すると、このアプリの既存のルールが置き換えられます。</string>
+    <string name="rules_export_failed">ファイルを保存できませんでした。もう一度試すか、別のフォルダーを選んでください。</string>
+    <string name="rules_export_keyword_too_long">%1$s のルールのキーワードが 4,096 文字を超えています。短くしてから、もう一度書き出してください。</string>
+    <plurals name="rules_import_added">
+        <item quantity="other">%1$d件を追加しました。</item>
+    </plurals>
+    <plurals name="rules_import_skipped">
+        <item quantity="other">既存の%1$d件をスキップしました。</item>
+    </plurals>
+    <plurals name="rules_import_too_many">
+        <item quantity="other">読み込むとルールが%1$d件になり、上限の%2$d件を超えるため読み込みませんでした。</item>
+    </plurals>
+    <string name="rules_keyword_too_long">長すぎるため書き出せません。4,096 文字以内に短くしてください。</string>
+    <string name="rules_picker_none">アプリが見つかりません</string>
+    <string name="rules_saved">ルールを保存しました</string>
+    <string name="rules_while_open_duplicate_warning">このアプリにはオンの「アプリ表示中」ルールが既にあり、点灯するのはどちらか一方だけです。</string>
+    <string name="rules_while_open_screen_off_warning">「基本スタイルは画面消灯時のみ」がオンの間、「アプリ表示中」ルールは点灯しません。</string>
 </resources>

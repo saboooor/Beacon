@@ -101,4 +101,5 @@
     <string name="media_track_progress_toggle">Show track progress</string>
     <string name="media_track_progress_hint">Illuminates all 8 LEDs at the start of a song, draining to 0 LEDs at the end.</string>
 
+    <string name="style_turn_on">Turn on</string>
 </resources>

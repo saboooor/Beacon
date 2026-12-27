@@ -195,4 +195,10 @@
     <string name="setup_safety_limits_dismiss">Cancel</string>
 
     <string name="shizuku_error_not_attached">Shizuku didn\'t accept Beacon, so restart the app.</string>
+    <string name="notification_access_disclosure_body">Notification rules need access to notifications from every app. Beacon reads the posting app, title, sender or chat name, stable chat ID, and message text. It uses them only on this device to match rules; message text is never stored, logged, collected, or shared. You can continue without access, but notification and per-chat rules will not work.</string>
+    <string name="notification_access_disclosure_cancel">Not now</string>
+    <string name="notification_access_disclosure_continue">Continue to Android settings</string>
+    <string name="notification_access_disclosure_title">Allow Beacon to read notifications?</string>
+    <string name="setup_category_collapsed">Collapsed</string>
+    <string name="setup_category_expanded">Expanded</string>
 </resources>

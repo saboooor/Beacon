@@ -131,4 +131,6 @@
     <string name="duration_range_hint">Enter %1$s to %2$s.</string>
     <string name="test_not_connected">Not connected. Connect Beacon in Setup first.</string>
     <string name="widget_hue">Hue</string>
+    <string name="common_rule_deleted">%1$s rule deleted</string>
+    <string name="common_rule_switch">%1$s rule</string>
 </resources>
