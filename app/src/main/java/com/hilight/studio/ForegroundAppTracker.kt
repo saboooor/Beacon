@@ -30,6 +30,9 @@ internal class ForegroundAppTracker {
     fun clear() = resumed.clear()
 }
 
+/** Reuse an alert (including its random colour) only while the actual app and rule both match. */
+internal data class ForegroundMatch(val pkg: String, val rule: AppRule)
+
 /** Work the one ongoing watcher service should perform. */
 internal data class ForegroundWatchPlan(
     val trackForegroundApps: Boolean,

@@ -30,40 +30,41 @@ class ForegroundWatcher : Service() {
     private lateinit var handler: Handler
     private val main = Handler(Looper.getMainLooper())
     private val store by lazy { Store.get(this) }
-    private var lastPkg: String? = null
     private val foreground = ForegroundAppTracker()
     private var queriedThroughMs = Long.MIN_VALUE
-    @Volatile private var forceRefresh = true
+    @Volatile private var poll: ForegroundPoll? = null
     @Volatile private var plan = ForegroundWatchPlan(false, false)
     private lateinit var faceDownTracker: FaceDownSensorTracker
 
-    /**
-     * Set on the main thread when the service is going away.
-     *
-     * The poll below queries UsageStats over binder, so a tick can still be in flight when the
-     * service is destroyed — `removeCallbacksAndMessages` cannot recall one that already started.
-     * Checking this on the main thread, where the override is also cleared, keeps a late tick from
-     * re-applying an override with no watcher left alive to ever clear it.
-     */
+    /** Sensor work already in flight must not publish after onDestroy. */
     @Volatile private var stopped = false
 
-    private val tick = object : Runnable {
+    // Each work plan owns one polling loop. A Binder call may return after a plan was
+    // replaced, so check ownership both before publishing and before polling again.
+    private inner class ForegroundPoll : Runnable {
+        private var first = true
+        private var lastPkg: String? = null
+
         override fun run() {
-            if (!plan.trackForegroundApps) return
-            val pkg = currentForegroundPackage()
-            if (forceRefresh || pkg != lastPkg) {
-                forceRefresh = false
+            if (poll !== this) return
+            val pkg = try {
+                currentForegroundPackage()
+            } catch (_: RuntimeException) {
+                // Usage access can disappear between the permission check and the query.
+                clearHistory()
+                null
+            }
+            if (first || pkg != lastPkg) {
+                first = false
                 lastPkg = pkg
-                // Store is a main-thread object: every other caller mutates it from there, and its
-                // override field and file writes are not synchronized.
                 main.post {
-                    if (!stopped) {
+                    if (poll === this) {
                         val rule = pkg?.let { store.ruleFor(it, Trigger.FOREGROUND) }
-                        store.setForegroundOverride(pkg?.takeIf { rule != null }, rule)
+                        store.setForegroundOverride(pkg, rule)
                     }
                 }
             }
-            if (plan.trackForegroundApps) handler.postDelayed(this, POLL_MS)
+            if (poll === this) handler.postDelayed(this, POLL_MS)
         }
     }
 
@@ -83,14 +84,13 @@ class ForegroundWatcher : Service() {
 
     override fun onDestroy() {
         stopped = true
+        poll = null
         // The listener is registered on this looper, so unregister it before asking the thread to quit.
         faceDownTracker.stop()
         handler.removeCallbacksAndMessages(null)
         thread.quitSafely()
-        main.post {
-            store.setForegroundOverride(null, null)
-            store.updateFaceDownSensorState(FaceDownState.INACTIVE, 0L)
-        }
+        store.setForegroundOverride(null, null)
+        store.updateFaceDownSensorState(FaceDownState.INACTIVE, 0L)
         super.onDestroy()
     }
 
@@ -110,15 +110,13 @@ class ForegroundWatcher : Service() {
 
         // syncRunning also calls start when the service already exists. Re-evaluate the same package
         // so enabling or editing its rule cannot be ignored just because the app did not change.
-        forceRefresh = true
-        handler.removeCallbacks(tick)
-        if (next.trackForegroundApps) {
-            handler.post(tick)
-        } else if (prior.trackForegroundApps) {
-            foreground.clear()
-            lastPkg = null
-            queriedThroughMs = Long.MIN_VALUE
-            main.post { if (!stopped) store.setForegroundOverride(null, null) }
+        poll?.let { handler.removeCallbacks(it) }
+        poll = if (next.trackForegroundApps) ForegroundPoll() else null
+        poll?.let { handler.post(it) }
+        if (prior.trackForegroundApps && !next.trackForegroundApps) {
+            // Only the worker mutates the history, including resets after an in-flight query.
+            handler.post { clearHistory() }
+            store.setForegroundOverride(null, null)
         }
 
         if (prior.trackFaceDown != next.trackFaceDown) {
@@ -141,21 +139,29 @@ class ForegroundWatcher : Service() {
         }
     }
 
+    private fun clearHistory() {
+        foreground.clear()
+        queriedThroughMs = Long.MIN_VALUE
+    }
+
     private fun currentForegroundPackage(): String? {
-        if (!hasUsageAccess(this)) {
-            foreground.clear()
-            queriedThroughMs = Long.MIN_VALUE
+        val usm = getSystemService(UsageStatsManager::class.java)
+        if (usm == null || !hasUsageAccess(this)) {
+            clearHistory()
             return null
         }
-        val usm = getSystemService(UsageStatsManager::class.java) ?: return null
         val now = System.currentTimeMillis()
+        if (now < queriedThroughMs) clearHistory()
         val bootWallTime = now - SystemClock.elapsedRealtime()
         val begin = if (queriedThroughMs == Long.MIN_VALUE) {
             maxOf(bootWallTime, now - BOOTSTRAP_LOOKBACK_MS)
         } else {
             maxOf(bootWallTime, queriedThroughMs - QUERY_OVERLAP_MS)
         }
-        val events = usm.queryEvents(begin, now)
+        val events = usm.queryEvents(begin, now) ?: run {
+            clearHistory()
+            return null
+        }
         val e = android.app.usage.UsageEvents.Event()
         while (events.hasNextEvent()) {
             events.getNextEvent(e)

@@ -496,8 +496,7 @@ class Store private constructor(private val app: Context) {
     private val _activeTransport = MutableStateFlow(Transport.ADB)
     val activeTransport: StateFlow<Transport> = _activeTransport.asStateFlow()
 
-    /** Package of the app whose FOREGROUND rule is currently held, if any. */
-    private var foregroundOverride: Pair<String, JSONObject>? = null
+    private var foregroundOverride: Pair<ForegroundMatch, JSONObject>? = null
 
     /**
      * The notification alert still meant to be on the array, if any.
@@ -1835,9 +1834,10 @@ class Store private constructor(private val app: Context) {
             pushCurrent(arm = false)
             return
         }
-        if (foregroundOverride?.first == pkg) return
+        val match = ForegroundMatch(pkg, rule)
+        if (foregroundOverride?.first == match) return
         val color = if (rule.randomColor) randomColor() else rule.color
-        foregroundOverride = pkg to Bridge.lookAlertJson(
+        foregroundOverride = match to Bridge.lookAlertJson(
             id = Bridge.nextAlertId(),
             look = rule.effectiveLook(color),
             durationMs = 0,                 // hold until cleared
