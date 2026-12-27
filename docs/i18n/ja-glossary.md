@@ -1,4 +1,4 @@
-# Japanese glossary — HiLight Studio
+# Japanese glossary — Beacon
 
 Fixed translations for the terms that recur across the app. The point of a glossary is consistency:
 the same English term must not appear as two different Japanese words on two screens.
@@ -17,7 +17,8 @@ the same English term must not appear as two different Japanese words on two scr
 
 | Term | Why |
 |---|---|
-| HiLight, HiLight Studio | Product name. Also the Google feature name on the phone |
+| Beacon | Application name for both editions |
+| HiLight | Google hardware and system feature name |
 | Shizuku | Product name |
 | ADB, adb | Command name, and the command text itself is untranslated |
 | LED | Used as-is in Japanese technical writing |
@@ -28,8 +29,8 @@ the same English term must not appear as two different Japanese words on two scr
 
 | English | Japanese | Note |
 |---|---|---|
-| array (the eight LEDs) | LED アレイ | "アレイ" alone is ambiguous |
-| ambient / always-on look | 常時点灯スタイル | 常時点灯 is the established term for always-on |
+| the lights (the eight LEDs) | LED | was LED アレイ; the English no longer says "array" |
+| main style (ambient) | 基本スタイル | was 常時点灯スタイル; the light turns off by itself |
 | pattern | パターン | |
 | preset | プリセット | |
 | rule | ルール | |
@@ -41,7 +42,7 @@ the same English term must not appear as two different Japanese words on two scr
 | notification access | 通知へのアクセス | as Android's settings screen names it |
 | usage access | 使用状況へのアクセス | as Android names it |
 | overlay | オーバーレイ | |
-| quiet hours | サイレント時間 | |
+| quiet hours | 消灯する時間帯 | was サイレント時間, too close to サイレントモード |
 | Do Not Disturb | サイレントモード | Android's own Japanese for DND |
 | Battery Saver | バッテリーセーバー | Android's own Japanese |
 | low battery | 電池残量が少ない | |
@@ -54,7 +55,7 @@ the same English term must not appear as two different Japanese words on two scr
 | auto-off | 自動オフ | |
 | duty cycle / resting | 点灯時間の制限 / 休止 | the safety guard, not a hardware term |
 | taper | 段階的な減光 | |
-| renderer | レンダラー | |
+| connection (renderer) | 接続 | was レンダラー; diagnostics output keeps "renderer" |
 | helper | ヘルパー | |
 | session | セッション | |
 | transport | 接続方法 | "トランスポート" is opaque here |

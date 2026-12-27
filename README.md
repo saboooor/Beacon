@@ -1,233 +1,151 @@
-<img src="docs/media/beacon-logo.png" alt="Beacon logo" width="112" align="right">
-
-# Beacon
-A fork of HiLight Studio, ask even more from your HiLight.
-
-Control the eight-LED HiLight array on Pixel 11 Pro devices.
-
-[![Android checks](https://github.com/saboooor/Beacon/actions/workflows/android.yml/badge.svg)](https://github.com/saboooor/Beacon/actions/workflows/android.yml)
-[![Latest release](https://img.shields.io/github/v/release/saboooor/Beacon?include_prereleases&label=release)](https://github.com/saboooor/Beacon/releases)
-[![License: MIT](https://img.shields.io/badge/license-MIT-2f81f7.svg)](LICENSE)
-
-> [!IMPORTANT]
-> Beacon is experimental and supports only the Pixel 11 Pro, Pixel 11 Pro XL, and Pixel 11 Pro Fold on Android 17 (API 37). It is not affiliated with or endorsed by Google.
-
 <p align="center">
-  <img src="docs/media/screen-style1.JPEG" alt="Style tab with presets, patterns, and colour controls" width="420">
+  <img src="docs/media/beacon-logo.png" width="96" alt="Beacon logo">
 </p>
 
-## Features added in Beacon
+# Beacon
 
-- Seven new animated patterns: Meter, Strobe, Heartbeat, Bounce, Radar, Converge, and Glitch, with pattern rotation fade
-- Media-reactive lighting: real-time playback tracking and album artwork palette extraction (vibrant and raw modes)
-- Battery charging indicator: charge percentage visualization across the eight LEDs with custom gradients and breathing pulse
-- Hardware-accurate 8-diode preview in the titlebar showing physical emitter layout, live status, and device model
-- Persistent notification alerts ("Stay on until dismissed") with round-robin cycling when multiple notifications are pending
-- **Apps → Notification brightness boost** lifts dim frames without lighting dark LEDs. At 100% the brightest LED in each lit frame reaches the rule’s brightness. Choose less to keep fades visible. The default is 0%, and quiet hours and safety limits still apply.
-- Unlock-to-dismiss notification patterns: alerts stop once the phone is unlocked and do not resume when re-locked
-- Per-app rules JSON export and import
-- Safety limits bypass toggle to disable duration, brightness taper, and duty-cycle limits
+Give messages, calls, music and charging their own light patterns on the eight HiLight LEDs
+around the rear flash of a **Pixel 11 Pro, Pixel 11 Pro XL or Pixel 11 Pro Fold** on Android 17.
 
-## Core Features from HiLight Studio
+[![Android checks](https://github.com/saboooor/Beacon/actions/workflows/android.yml/badge.svg)](https://github.com/saboooor/Beacon/actions/workflows/android.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2f81f7.svg)](LICENSE)
 
-- Solid colours and animated patterns across all eight LEDs
-- Per-app rules for foreground use and notifications
-- Optional global or per-notification **face-down only** rules, with a first-use caution and live
-  position status
-- Customisable microphone and camera activity rules, with any built-in animation and colour, for any
-  app or one selected app
-- Per-contact rules: a colour for one person or one chat, picked from the chats HiLight has seen
-- Saved presets with import and export
-- Wallpaper-derived colours and a Quick Settings tile
-- Quiet hours, Do Not Disturb, Battery Saver, and low-battery controls
-- English and Japanese, selectable per app from Android's own language settings
-- Automatic root access when available, with Shizuku and ADB as fallbacks
-- Privacy-safe renderer diagnostics and a manual black-only LED cleanup retry
-- Manual update checks against the project's GitHub releases
+Beacon is experimental. The on-screen preview works without special access. To light the hardware,
+choose Shizuku, an ADB helper or an existing root manager. The standard Pixel 11 lacks this array.
+Beacon is an independent fork of [HiLight Studio](https://github.com/DhananjayBhosale/hilight-studio).
+See [what the projects share and where they differ](docs/UPSTREAM.md).
 
-## Screenshots
+## What you can do
 
-<table>
-<tr>
-<td width="33%"><img src="docs/media/screen-style2.JPEG" alt="Style tab with more options"></td>
-<td width="33%"><img src="docs/media/screen-apps.JPEG" alt="Apps tab with per-app rules"></td>
-<td width="33%"><img src="docs/media/screen-settings.JPEG" alt="Setup tab with access and safety controls"></td>
-</tr>
-<tr>
-<td align="center"><sub><b>Style</b></sub></td>
-<td align="center"><sub><b>Apps</b></sub></td>
-<td align="center"><sub><b>Setup</b></sub></td>
-</tr>
-</table>
+- **Apps** gives an app, a chat, a sender or a keyword a distinct look. Set a rule for the
+  foreground app or for microphone and camera activity. The notification inspector explains why
+  an alert lit or stayed dark and lets you start a rule for an unmatched app.
+- **Style** previews solid colours, gradients and animated patterns. Set each LED, fade between
+  positions, save a preset or use the colours of the current album cover.
+- **Device signals** in Style can show charge level, animate charging and calls, flash three
+  times at 15% battery or signal Do Not Disturb. Use an automatic battery colour or a custom
+  eight-colour gauge. The continuous gauge can pulse its leading LED.
+- **Settings** controls access, quiet hours, Battery Saver, screen and face-down conditions,
+  diagnostics and updates. Add the Quick Settings tile for quick access to the main switch.
 
-## Install
+<p align="center">
+  <img src="docs/media/screen-style1.JPEG" width="23%" alt="Style controls and presets">
+  <img src="docs/media/screen-style2.JPEG" width="23%" alt="Album artwork and charging colours">
+  <img src="docs/media/screen-apps.JPEG" width="23%" alt="Application rules">
+  <img src="docs/media/screen-settings.JPEG" width="23%" alt="Access and timing settings">
+</p>
 
-### GitHub experimental APK
+## Install or update
 
-For manual installation, use ADB. Play Protect may block direct installs from a browser or file manager because the app uses notification access for LED alerts.
+| Edition | Application ID | Updates and permissions |
+| --- | --- | --- |
+| GitHub | `ca.saboor.beacon` | Signed APKs, manual GitHub update check, broad app visibility, no billing |
+| Play | `ca.saboor.beacon.play` | Play updates, narrower app visibility, optional supporter purchases |
 
-1. Download the signed APK from the [latest GitHub prerelease](https://github.com/saboooor/Beacon/releases) to your computer.
-2. Connect a supported Pixel with USB debugging enabled and approve the computer on the phone.
-3. From the folder containing the APK, run:
+Check [Beacon releases](https://github.com/saboooor/Beacon/releases) for a signed APK or
+[build from source](#build-from-source). A Play build in the repository does not imply a published
+store listing. All lighting features are free in both editions.
 
-```bash
-adb install -r Beacon-v1.0.12-experimental-signed.apk
-```
+To keep settings, install an update of the **same package signed by the same key** with a compatible
+version code. A local debug build normally has a different key. If Android reports a certificate
+mismatch, keep the installed copy and find the matching build. Uninstalling or clearing storage
+deletes local data.
 
-If you previously installed v1.0.3 or an older debug-signed build, uninstall it once before installing a permanently signed release because the signing certificates are different:
+The editions have separate storage and permissions. Use **Apps → Export rules** for app rules and the
+preset export in **Style** for looks. These files can contain private names and matching text.
+Imports keep saved rules and report conflicts. They do not transfer general preferences or grants.
+Only run one renderer at a time.
 
-```bash
-adb uninstall com.hilight.studio
-adb install Beacon-v1.0.12-experimental-signed.apk
-```
+## Connect the LEDs
 
-The published APK is an experimental release signed with Beacon's permanent release
-certificate. v1.0.12 updates any release carrying that same certificate normally.
-
-Beacon needs privileged access to the Android lights service. The renderer must be restarted after every reboot.
-
-### Root
-
-If the phone is rooted, open Beacon and turn it on. The app detects root automatically and
-uses it instead of Shizuku or ADB. Approve the one-time request from your root manager when it
-appears; no other setup is needed.
+Open Beacon once. Select one connection method in Settings.
 
 ### Shizuku
 
-1. Install [Shizuku](https://shizuku.rikka.app/) v12 or newer.
-2. Start it using Wireless debugging.
-3. Open Beacon, go to **Setup**, tap **Request access**, and approve the request.
-
-Restart Shizuku after each reboot, then reopen Beacon. v1.0.9 checks the renderer identity
-before replaying the visible/current state. It may send a minimal disabled state to hold output dark
-while an old daemon is removed and rebound once; if ownership is still unresolved, the app fails
-closed.
+Start [Shizuku](https://shizuku.rikka.app/guide/setup/) using wireless debugging or a computer.
+Choose Shizuku in Beacon, grant the request and wait for the connection indicator. Restart Shizuku
+after a reboot. If the connection is stale after an update, reopen Beacon and follow the recovery
+action shown in Settings.
 
 ### ADB
 
-1. Enable **Developer options** and **USB debugging** on the phone.
-2. Install and open Beacon once so it can create its state files.
-3. In **Setup → ADB**, copy the single combined command for your desktop shell. It enumerates only the exact HiLight
-   helper/Shizuku process identities, sends cooperative termination, waits up to 6.5 seconds for
-   confirmed exit, and only then starts a fresh helper with a per-process instance ID. Starting is
-   skipped if any old renderer survives. Contributors on macOS or Linux can run
-   `./scripts/start-helper.sh`, which applies the same fence.
+Enable USB debugging and authorize your computer. Choose ADB in Beacon and copy the command
+for your shell. Run the complete command from **that installation**. It uses the correct package,
+bridge directory and renderer identity. Repeat after restarting the phone or updating the app.
 
-The helper runs in the background and redirects output to its log, so the combined command normally
-prints nothing. Startup can take roughly 2–3 seconds while the renderer completes synchronous
-black-only cleanup. Direct `AdbHelper` launches must pass a valid explicit `--instance` value; use the
-Setup command or script so that identity and the singleton lock are configured correctly.
+For the GitHub package, `./scripts/start-helper.sh` is also available on a computer with Bash and
+Android platform tools. The helper is already in the APK. You do not need to push a DEX file.
 
-Check the helper log:
+### Root
 
-```bash
-adb shell cat /data/local/tmp/hilight.log
-```
+On an already rooted phone, turn on the main switch and approve the request in your root manager.
+If the request fails, retry in Settings or choose another connection. Beacon does not root the phone.
 
-A successful start reports `connected: 8 HiLight LEDs`. If that message does not appear after the
-startup cleanup window, confirm that you copied the command for the correct desktop shell.
+## Try a light
 
-### Check renderer ownership or report a stuck LED
+1. In Style, test a short effect. Leave **Off** as the main style for alerts alone.
+2. Enable the main switch. In Apps, add a notification rule, grant notification access when
+   prompted, choose a colour and pattern, and save.
+3. Test the rule. To check the notification path, add a rule for Beacon and send the test
+   notification from Settings. Use the inspector if it stays dark.
 
-Only one renderer can drive the array. After cleanup settles, HiLight should own zero sessions while
-it is off or dark, and exactly one only while it is visibly driving the LEDs. Under **Setup**, **Copy
-LED diagnostics** reports this as `session.open` without copying notification content, package names,
-accounts, device identifiers, or logcat.
+### Persistent notifications
 
-With no call, Gemini, or other stock Pixel effect active, the total framework session count can also
-be checked with:
+Enable **Stay on until dismissed** to let pending notifications take turns. The rotation hands
+one pattern directly to the next. A blink can still go dark as part of its own pattern. Select
+the unlock option to clear a rule’s pending alerts when the phone unlocks.
 
-```bash
-adb shell dumpsys lights | grep -c "Session token="
-```
+**Notification brightness boost** in Apps defaults to 0%. At 100%, the brightest LED of each
+lit frame reaches the rule’s selected brightness before dimming and safety controls. Dark LEDs
+stay dark. A lower boost preserves more of the original fades.
 
-Expect `0` after HiLight cleanup settles and `1` while HiLight is visibly driving. If ownership is
-wrong, copy and run the current command from **Setup → ADB** again.
+## Timing and cleanup
 
-If a physical LED remains lit after an animation expires, turn HiLight off, wait for the automatic
-three-pass cleanup to finish, then use **Retry LED cleanup** under **Setup**. The retry sends only
-black states and does not flash colours. Copy LED diagnostics before restarting anything and attach
-it to the bug report with the Pixel model, Android build, transport, pattern, and reproduction count.
-The diagnostics can prove what Android accepted and which session closed; only observation of the
-phone can prove whether the LED itself switched off. See the
-[affected-device validation protocol](docs/specs/2026-08-27-stuck-led-1-0-9.md#affected-device-release-gate).
+With the default limits, the main style stops after 30 seconds and can be extended up to five
+minutes. **Light again** starts another window. A single timed notification lasts up to one minute.
+After ten seconds of continuous light the renderer gradually reduces brightness. The lights rest
+after five minutes of use in a ten-minute window. **Disable safety limits** removes those general
+caps, taper and rest periods. Camera and microphone rules still end after one minute of continuous
+use. Keep the defaults while testing. Continuous operation can increase heat and battery use.
 
-After setup, grant **Notification access** for notification rules and **Usage access** for
-foreground-app rules. Privacy activity rules observe Android's active microphone or camera state in
-the privileged renderer and do not need either permission. Turn on **Live**, then choose a look in
-**Style**. A new installation starts with its always-on style set to **Off**.
-
-## Safety limits
-
-The renderer enforces these limits even if app state is edited:
-
-- Ambient effects stop after 30 seconds by default and can be raised to 5 minutes. The renderer also
-  enforces that five-minute ceiling, so a modified bridge document cannot bypass it.
-- Notification effects are limited to 1 minute.
-- Privacy activity rules run only while the microphone or camera remains active. Their default rhythm
-  is 10 seconds on, 10 seconds off, with a 1-minute maximum per continuous use.
-- Sustained brightness tapers after 10 seconds of continuous light.
-- The array can be active for at most half of any 10-minute window.
-- Battery Saver, low-battery, quiet-hours, screen-state, and Do Not Disturb rules can pause output.
-
-Long, continuous use of the HiLight LEDs has not been tested. If you build the project yourself, you can change the timing and safety values in your copy. Custom builds are your responsibility.
-
-See [Technical details](docs/TECHNICAL.md) for the renderer architecture, hardware findings, device verification, and known limits.
+The continuous charging gauge and media lighting can run with the main switch off. Stop them
+separately to turn off all Beacon output. If a light stays on, allow cleanup to finish and try
+**Retry LED cleanup** in Settings. A successful Android response cannot confirm the physical LEDs
+are dark. Include **Copy LED diagnostics** and what you observed in a
+[bug report](https://github.com/saboooor/Beacon/issues). Remove any personal information first.
 
 ## Privacy
 
-Beacon has no analytics, account system, or telemetry. It uses the internet only when you
-tap **Check for updates** under Setup, which fetches public release information from GitHub. No app
-rules, notification data, or settings are sent. App rules and presets stay on the device.
-Notification and usage access are optional and are used locally for the rules you enable. Privacy
-activity rules observe only whether Android reports the microphone or camera as active; HiLight never
-reads or records audio, video, or their contents.
-
-**Copy LED diagnostics** is local and allowlisted. It includes app/device build labels, renderer
-identity, transport, session lifecycle, cleanup outcome, and state revisions; it excludes notification
-content, package names, accounts, device serial, Android ID, and logcat.
-
-Per-contact rules read the sender's name from the notification itself, so they need no contacts permission — picking a contact by hand uses the system picker, which hands over only the row you tap. HiLight remembers the names of chats it has seen so the picker needs no typing; that list is stored on the device, is capped, and can be cleared at any time with **Forget remembered chats** under Setup. Message text is never stored, never logged, and never included in anything the notification inspector copies or shares.
+Rules are evaluated locally. Beacon uses notification access for matching alerts, calls and active
+media. Usage access supports foreground rules. Camera and microphone rules observe Android activity
+signals without recording content. Review the [privacy policy](PRIVACY.md) before granting access
+or sharing exports. The direct edition contacts GitHub when you check for updates. Google Play
+handles updates and optional support payments in the Play edition.
 
 ## Build from source
 
-Requirements:
+Use JDK 21, Android SDK platform 37.0, SDK build tools and the SDK command-line tools. Set
+`ANDROID_HOME` to the SDK directory. From the repository root run
 
-- JDK 21
-- Android SDK platform 37.0
-- Android Studio or a command-line Android SDK installation
-
-```bash
-git clone https://github.com/saboooor/Beacon.git
-cd beacon
-./gradlew :app:testDebugUnitTest :app:build :app:lint
+```sh
+./gradlew :app:assembleGithubDebug
+./gradlew :app:assemblePlayDebug
 ```
 
-Build an installable developer APK with:
+Debug APKs appear under `app/build/outputs/apk/github/debug/` and
+`app/build/outputs/apk/play/debug/`. For both test suites, optimized builds, lint and package checks run
 
-```bash
-./gradlew :app:assembleDebug
+```sh
+./gradlew --no-daemon :app:testGithubDebugUnitTest :app:testPlayDebugUnitTest :app:build :app:lint :app:lintPlayDebug :app:bundlePlayRelease
+./scripts/build-helper.sh
+./scripts/check-distributions.sh
 ```
 
-The APK is written under `app/build/outputs/apk/debug/`. You may fork the repository, change the source, and build your own version under the terms of the MIT License.
-
-I use AI tools like Codex, Claude Code, Cursor, and Antigravity to build HiLight Studio.
-
-## Contributing
-
-Issues and pull requests are welcome. Hardware reports should include the Pixel model, Android build,
-renderer transport, exact steps, reproduction count, and the output of **Copy LED diagnostics** when
-available. Do not include notification contents or other personal data.
-
-Read [Contributing](CONTRIBUTING.md) before opening a pull request. Security issues must follow the private process in [Security policy](SECURITY.md).
-
-## Project documents
-
-- [Changelog](CHANGELOG.md)
-- [Technical details](docs/TECHNICAL.md)
-- [Release process](docs/RELEASING.md)
-- [Code of Conduct](CODE_OF_CONDUCT.md)
+See [contributing](CONTRIBUTING.md), [release instructions](docs/RELEASING.md),
+[Play packaging](docs/PLAY_STORE_RELEASES.md), [renderer details](docs/TECHNICAL.md) and
+[the changelog](CHANGELOG.md). Report security issues [privately](SECURITY.md).
 
 ## License
 
-[MIT](LICENSE). You may use, modify, redistribute, and sell the project. Redistributed copies must retain the license notice.
+[MIT](LICENSE). Beacon builds on HiLight Studio by Dhananjay Bhosale and its contributors.
+Beacon is independent of Google.
