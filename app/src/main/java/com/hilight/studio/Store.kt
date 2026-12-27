@@ -538,9 +538,11 @@ class Store private constructor(private val app: Context) {
         val rule: AppRule,
         val color: Int,
     ) {
+        // The app replaces this turn at the selected interval. The renderer's deadline is only a
+        // fallback if updates stop. Allow for a delayed main thread and the file bridge's 100 ms poll.
         internal fun alertJson(id: Long, interval: Int, boostPct: Int = 0) = Bridge.lookAlertJson(
-            id, rule.effectiveLook(color, boostPct), interval, AlertSource.NOTIFICATION,
-        )
+            id, rule.effectiveLook(color, boostPct), interval + NOTIFICATION_HANDOFF_MS, AlertSource.NOTIFICATION,
+        ).put("rotationIntervalMs", interval)
     }
     private var handoffAwaitingRetry = false
     private var fatalTerminationInFlight = false
@@ -1702,6 +1704,8 @@ class Store private constructor(private val app: Context) {
         // Finite alerts and previews release the slot themselves. Never replace their owner or timer.
         if (activeAlert != null && !showingPersistent) return
         val pending = _enabled.value && activeNotifAlerts.isNotEmpty()
+        // Count dispatch time as part of this turn, including a blocking Binder or file write.
+        if (pending) scheduleNextNotifCycle()
         val current = if (pending) activeNotifAlerts.select(
             guardState(), _respectDnd.value && deviceSignals.shouldSuppressForDnd, advance,
         ) else null
@@ -1718,7 +1722,6 @@ class Store private constructor(private val app: Context) {
             if (showingPersistent) clearAlertSlot()
             pushCurrent(arm = false)
         }
-        if (pending) scheduleNextNotifCycle()
     }
 
     private fun scheduleNextNotifCycle() {
@@ -3539,6 +3542,7 @@ class Store private constructor(private val app: Context) {
 
     companion object {
         private const val TAG = "HiLightStore"
+        private const val NOTIFICATION_HANDOFF_MS = 1_000
 
         /** How many peeks the inspector keeps — enough to cover the last minute of a busy phone. */
         private const val MAX_PEEKS = 30
