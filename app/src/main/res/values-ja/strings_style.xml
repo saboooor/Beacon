@@ -96,6 +96,9 @@
     <string name="style_name_field">名前</string>
     <!-- "Preset %1$d" — %1$d is the next free number, not a count -->
     <string name="style_preset_default_name">プリセット %1$d</string>
+    <string name="style_replace_title">保存済みのスタイルを置き換えますか？</string>
+    <string name="style_replace_message">「%1$s」というプリセットはすでにあります。現在のスタイルで置き換えますか？</string>
+    <string name="style_replace">置き換える</string>
     <!-- "Paste exported presets" -->
     <string name="style_paste_exported_presets">書き出したプリセットを貼り付け</string>
     <!-- "JSON" — the format's name, left as it is -->
