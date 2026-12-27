@@ -89,6 +89,7 @@ class NotificationTrigger : NotificationListenerService() {
 
     override fun onInterruptionFilterChanged(interruptionFilter: Int) {
         store.deviceSignals.onInterruptionFilterChanged(interruptionFilter)
+        store.refreshPersistentNotifications()
         reconcileSignals()
     }
 
