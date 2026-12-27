@@ -27,10 +27,10 @@ const permissions = [
       'Android grants access to incoming notifications across apps. Beacon checks the app, channel, sender, chat, title and message text to match rules. It can also recognize calls and changes to Do Not Disturb. Message bodies stay out of saved rules and the notification inspector.',
   },
   {
-    name: 'Media and album art',
+    name: 'Media and the music visualizer',
     icon: AudioLines,
     detail:
-      'Media lighting reads the current Android media session and samples colors from available cover art on the device. It does not record audio.',
+      'Album colors, track progress and the silent sample need no audio access. The optional visualizer uses Android’s Microphone permission and audio settings access for playback levels. Android Visualizer reads the output mix, which may include other sounds. With your approval, Shizuku can analyze media playback in memory if Android gives no signal. Neither source opens the microphone, records the screen or saves or uploads audio.',
   },
   {
     name: 'Apps and contacts',
@@ -88,7 +88,9 @@ export default component$(() => (
         Beacon excludes these settings from automatic cloud backup and device
         transfer. Shizuku sends lighting settings directly to the renderer. The
         ADB and root helpers use local files that can include package names for
-        camera and microphone rules.
+        camera and microphone rules. During visualization, one file holds the
+        latest LED brightness values, a session ID and timestamps. Beacon
+        removes it on normal stop.
       </p>
       <p class="leading-relaxed text-gray-200">
         Rule exports can contain app names, chat identifiers, contact names and

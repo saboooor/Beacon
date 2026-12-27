@@ -51,6 +51,8 @@ public final class AdbHelper {
     static final String SINGLETON_LOCK_PATH = "/data/local/tmp/hilight-renderer.lock";
 
     private final File stateFile;
+    private final File musicFile;
+    private final MusicFrame musicFrame = new MusicFrame();
     private final File statusFile;
     private final String owner;
     private final String instanceId;
@@ -251,6 +253,7 @@ public final class AdbHelper {
             Log.w("no " + dir + " yet — open HiLight Studio once so it can create the bridge files");
         }
         stateFile = new File(dir, "state.json");
+        musicFile = new File(dir, MusicFrame.FILE_NAME);
         statusFile = new File(dir, "helper_status.json");
         this.owner = owner;
         if (!validInstanceId(requestedInstanceId)) {
@@ -377,6 +380,7 @@ public final class AdbHelper {
                 // Wall-clock corrections must not suspend heartbeats until the old time catches up.
                 long now = SystemClock.elapsedRealtime();
                 reloadIfChanged();
+                if (engine.wantsMusicLevels()) musicFrame.read(musicFile, engine);
                 if (now - lastStatus >= STATUS_MS) {
                     lastStatus = now;
                     writeStatus(now);

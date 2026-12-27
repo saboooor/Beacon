@@ -595,6 +595,17 @@ class Store private constructor(private val app: Context) {
         MutableStateFlow(prefs.getBoolean("mediaTrackProgressEnabled", false))
     val mediaTrackProgressEnabled: StateFlow<Boolean> = _mediaTrackProgressEnabled.asStateFlow()
     val currentMedia: StateFlow<MediaTrackInfo?> get() = mediaTracker.currentMedia
+    private val _musicLook = MutableStateFlow(
+        MusicLook.restore(
+            prefs.getString("musicStyle", null),
+            prefs.getString("musicBands", null),
+        ).copy(allowShizuku = prefs.getBoolean("musicShizuku", true)),
+    )
+    internal val musicLook = _musicLook.asStateFlow()
+    private val rendererRoute = MutableStateFlow<Transport?>(null)
+    internal val musicVisualizer = MusicVisualizer(
+        app, { _musicLook.value }, rendererRoute, shizuku::sendMusicLevels,
+    )
 
     private val _isCharging = MutableStateFlow(false)
     val isCharging: StateFlow<Boolean> = _isCharging.asStateFlow()
@@ -729,7 +740,9 @@ class Store private constructor(private val app: Context) {
     private var mediaOverride: JSONObject? = null
     private var stateRevision = SystemClock.elapsedRealtime()
     private var rootTransition = false
-    private var drivingTransport: Transport? = null
+    private var drivingTransport: Transport?
+        get() = rendererRoute.value
+        set(value) { rendererRoute.value = value }
     private var drivingShizukuConnectionGeneration: Long? = null
 
     /**
@@ -948,6 +961,11 @@ class Store private constructor(private val app: Context) {
             },
         )
         refreshChargingState()
+        shizuku.onPermissionGranted = {
+            main.post {
+                if (musicVisualizer.status.value == MusicStatus.SHIZUKU_PERMISSION) updateMediaOverride()
+            }
+        }
         // Whenever Shizuku appears or disappears, re-push: a new user service starts stateless, and
         // after a loss the ADB helper needs to be told to take over.
         shizuku.onAvailabilityChanged = {
@@ -956,6 +974,9 @@ class Store private constructor(private val app: Context) {
                 // replacement can't free a fence whose own renderer is already gone.
                 if (!restoreSurvivingShizukuPrimary()) releaseUnfoundedShizukuFence()
                 routeAfterShizukuChange()
+                if (shizuku.state.value == ShizukuBackend.State.CONNECTED &&
+                    musicVisualizer.status.value == MusicStatus.SHIZUKU_STOPPED
+                ) updateMediaOverride()
                 updateShizukuRecoveryNotice()
                 HiLightTile.refresh(app)
             }
@@ -1304,6 +1325,38 @@ class Store private constructor(private val app: Context) {
         updateMediaOverride()
     }
 
+    internal fun setMusicLook(look: MusicLook) {
+        val previous = _musicLook.value
+        if (previous == look) return
+        _musicLook.value = look
+        prefs.edit {
+            putString("musicStyle", look.style.name)
+            putString("musicBands", look.bands.joinToString(""))
+            putBoolean("musicShizuku", look.allowShizuku)
+        }
+        // Style and mapping edits apply on the next frame without reopening playback capture.
+        if (previous.style == MusicStyle.OFF || look.style == MusicStyle.OFF ||
+            previous.allowShizuku != look.allowShizuku
+        ) {
+            syncMediaProgressTicker()
+            updateMediaOverride()
+        }
+    }
+
+    internal fun refreshMusicPermission() {
+        if (_musicLook.value.style == MusicStyle.OFF || mediaTracker.isSampleMode() ||
+            !_mediaSyncEnabled.value || currentMedia.value?.isPlaying != true
+        ) return
+        if ((mediaOverride?.optBoolean("visualizer") == true) != hasMusicPermission(app) ||
+            musicVisualizer.status.value == MusicStatus.AUDIO_PERMISSION
+        ) {
+            updateMediaOverride()
+        }
+    }
+
+    private val showTrackProgress: Boolean
+        get() = _mediaTrackProgressEnabled.value && _musicLook.value.style == MusicStyle.OFF
+
     fun applyMediaColorsToAmbient() {
         val media = mediaTracker.currentMedia.value ?: return
         setAmbient(_ambient.value.copy(pattern = Pattern.CUSTOM, perLed = media.colors))
@@ -1326,7 +1379,7 @@ class Store private constructor(private val app: Context) {
         override fun run() {
             mediaProgressTickerScheduled = false
             val media = mediaTracker.currentMedia.value
-            if (_mediaSyncEnabled.value && _mediaTrackProgressEnabled.value && media != null && media.isPlaying && media.durationMs > 0L) {
+            if (_mediaSyncEnabled.value && showTrackProgress && media != null && media.isPlaying && media.durationMs > 0L) {
                 val currentLit = computeMediaProgressLitCount(media.progress)
                 if (currentLit != lastMediaProgressLitCount) {
                     updateMediaOverride()
@@ -1340,7 +1393,7 @@ class Store private constructor(private val app: Context) {
     private fun syncMediaProgressTicker() {
         val media = mediaTracker.currentMedia.value
         val shouldRun = _mediaSyncEnabled.value &&
-            _mediaTrackProgressEnabled.value &&
+            showTrackProgress &&
             media != null &&
             media.isPlaying &&
             media.durationMs > 0L
@@ -1359,13 +1412,21 @@ class Store private constructor(private val app: Context) {
         }
     }
 
+    private var visualizedTrack: MusicTrackKey? = null
+
     private fun onMediaStateChanged(info: MediaTrackInfo?) {
+        // Some players report every position change. It must not re-arm the media timer or
+        // restart the audio effect while the same track and palette are still playing.
+        if (info != null && info.isPlaying && visualizedTrack != null &&
+            info.musicKey(mediaTracker.isSampleMode()) == visualizedTrack
+        ) return
         syncMediaProgressTicker()
         updateMediaOverride()
     }
 
     fun updateMediaOverride() {
         val media = mediaTracker.currentMedia.value
+        visualizedTrack = null
         if (!_mediaSyncEnabled.value || media == null || !media.isPlaying) {
             lastMediaProgressLitCount = null
             if (mediaOverride != null) {
@@ -1375,7 +1436,10 @@ class Store private constructor(private val app: Context) {
             return
         }
 
-        val showProgress = _mediaTrackProgressEnabled.value && media.durationMs > 0L
+        val visualize = _musicLook.value.style != MusicStyle.OFF &&
+            (mediaTracker.isSampleMode() || hasMusicPermission(app))
+        if (visualize) visualizedTrack = media.musicKey(mediaTracker.isSampleMode())
+        val showProgress = showTrackProgress && media.durationMs > 0L
         val colors = if (showProgress) {
             val lit = computeMediaProgressLitCount(media.progress)
             lastMediaProgressLitCount = lit
@@ -1386,15 +1450,17 @@ class Store private constructor(private val app: Context) {
         }
 
         val alertObj = JSONObject().apply {
-            put("id", Bridge.nextAlertId())
+            put("id", if (visualize) SystemClock.elapsedRealtimeNanos() else Bridge.nextAlertId())
             put("pattern", "custom")
             put("color", media.primaryColor.toUInt().toLong())
             put("colors", JSONArray().also { a -> colors.forEach { a.put(it.toUInt().toLong()) } })
             put("durationMs", 0)
             put("speedMs", 1800)
-            put("brightness", 0.8)
+            put("brightness", if (visualize) 1.0 else 0.8)
             put("source", "media")
-            if (!showProgress) {
+            if (visualize) {
+                put("visualizer", true)
+            } else if (!showProgress) {
                 put("rotateMs", 1500)
                 put("rotateFade", true)
             }
@@ -2466,6 +2532,7 @@ class Store private constructor(private val app: Context) {
         manualBlackClearRequestId: Long? = null,
     ) {
         val plan = planOutputNow(startRequested = arm)
+        musicVisualizer.select(plan.musicRequest(mediaTracker.isSampleMode(), _musicLook.value.allowShizuku))
         plannedGuardPermissions = plan.inputs.guards.permissions(plan.inputs.dim)
         val (enabled, alert) = plan.intent
         deferredShizukuOutput = null

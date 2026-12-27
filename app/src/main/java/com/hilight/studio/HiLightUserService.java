@@ -58,6 +58,11 @@ public final class HiLightUserService extends IHiLightService.Stub {
     }
 
     @Override
+    public void setMusicLevels(long id, long elapsedMs, long levels) {
+        engine.setMusicLevels(id, elapsedMs, levels);
+    }
+
+    @Override
     public String status() {
         String raw = engine.status();
         try {

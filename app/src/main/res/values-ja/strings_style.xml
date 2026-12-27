@@ -100,14 +100,14 @@
 
     <!-- Currently playing media colors -->
     <string name="media_card_title">再生中のメディア</string>
-    <string name="media_card_caption">再生中の楽曲のアートワークから色を抽出し、HiLightリングを照らします。</string>
+    <string name="media_card_caption">アルバムアートの色でリングを点灯したり、音楽に合わせて光らせたりできます。</string>
     <string name="media_playing">再生中</string>
     <string name="media_paused">一時停止</string>
 
     <string name="media_sync_toggle">再生中に表示</string>
-    <string name="media_sync_hint">メインスイッチがオフでも、再生中はアルバムアートの色で点灯します。</string>
+    <string name="media_sync_hint">メインスイッチがオフでも、再生中はリングが点灯します。</string>
     <string name="media_no_playback">現在メディアは再生されていません。音楽アプリ（Spotify、YouTube Musicなど）で再生すると色が表示されます。</string>
-    <string name="media_test_sample">サンプル音楽でテスト</string>
+    <string name="media_test_sample">サンプルをプレビュー</string>
     <string name="media_exit_sample">サンプルを終了</string>
     <string name="media_sample_badge">サンプル</string>
 
@@ -118,6 +118,34 @@
     <string name="media_tap_for_optimized">タップして最適化された色を表示</string>
     <string name="media_track_progress_toggle">曲の進行状況を表示</string>
     <string name="media_track_progress_hint">曲の進行に合わせてLEDが変化します（開始時は8個点灯、終了に向けて0個まで消灯）。</string>
+
+    <string name="music_visualizer">音楽ビジュアライザー</string>
+    <string name="music_meter">メーター</string>
+    <string name="music_bands">周波数帯</string>
+    <string name="music_bass">低音</string>
+    <string name="music_meter_hint">音が大きくなるほど、時計回りに点灯するLEDが増えます。</string>
+    <string name="music_bass_hint">200 Hz未満の低音に合わせて、8個のLEDが一斉に明滅します。</string>
+    <string name="music_bands_hint">LEDを選び、反応する周波数帯を指定します。プレビューの一番上がLED 1で、時計回りに並んでいます。</string>
+    <string name="music_reset">リセット</string>
+    <string name="music_assignment">LED %1$d · %2$s</string>
+    <string name="music_band_low">%1$d Hz未満</string>
+    <string name="music_band">%1$d～%2$d Hz</string>
+    <string name="music_try_shizuku">信号がない場合はShizukuを試す</string>
+    <string name="music_shizuku_hint">AndroidのVisualizerは他の音を含む端末の出力を解析します。信号がない場合、許可を得てShizukuでメディアの再生音を解析します。音声は保存されません。</string>
+    <string name="music_sample">サンプルは音量の変化をシミュレートします。音声へのアクセスは不要です。</string>
+    <string name="music_sync_required">音楽に合わせて光らせるには「再生中に表示」をオンにしてください。</string>
+    <string name="music_notifications">再生状態を検出するには、通知へのアクセスを許可してください。</string>
+    <string name="music_audio_reason">再生音の解析にはAndroidの「マイク」権限が必要です。Beaconはマイクを使用せず、画面も録画しません。</string>
+    <string name="music_allow">音声を許可</string>
+    <string name="music_permissions">アプリ設定</string>
+    <string name="music_shizuku_permission">信号がありません。メディアの再生音を直接解析するには、Shizukuへのアクセスを許可してください。</string>
+    <string name="music_shizuku_stopped">信号がありません。Shizukuを起動し、Beaconを開き直して再試行するか、ビジュアライザーをオフにしてアルバムの色を表示してください。</string>
+    <string name="music_timed_out">点灯時間の上限に達しました。</string>
+    <string name="music_unavailable">再生信号がありません。音楽を再生中に再試行するか、ビジュアライザーをオフにしてアルバムの色を表示してください。</string>
+    <string name="music_android_live">Android Visualizerを使用中</string>
+    <string name="music_shizuku_live">Shizukuでメディア再生音を解析中</string>
+    <string name="music_starting">再生信号を確認中…</string>
+    <string name="music_waiting">音楽が再生され、リングが使用可能になるまで待機中です。</string>
 
     <string name="style_turn_on">オンにする</string>
     <string name="style_auto_off">自動オフ %1$s</string>

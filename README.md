@@ -21,7 +21,7 @@ See [what the projects share and where they differ](docs/UPSTREAM.md).
   foreground app or for microphone and camera activity. The notification inspector explains why
   an alert lit or stayed dark and lets you start a rule for an unmatched app.
 - **Style** previews solid colours, gradients and animated patterns. Set each LED, fade between
-  positions, save a preset or use the colours of the current album cover.
+  positions, save a preset or [animate the album colours to music](#music-visualizer).
 - **Device signals** in Style can show charge level, animate charging and calls, flash three
   times at 15% battery or signal Do Not Disturb. Use an automatic battery colour or a custom
   eight-colour gauge. The continuous gauge can pulse its leading LED.
@@ -88,6 +88,24 @@ If the request fails, retry in Settings or choose another connection. Beacon doe
    prompted, choose a colour and pattern, and save.
 3. Test the rule. To check the notification path, add a rule for Beacon and send the test
    notification from Settings. Use the inspector if it stays dark.
+
+### Music visualizer
+
+Open **Style → Now playing media**. Choose a visualizer and tap **Preview sample** to try it
+with simulated levels. The sample is silent and needs no audio access.
+
+- **Meter** fills the ring clockwise as the music gets louder.
+- **Bands** assigns eight ranges from bass to treble. Tap an LED and choose a frequency range.
+  Multiple LEDs can follow the same band. LED 1 is at the top of the preview.
+- **Bass** pulses all eight LEDs together below 200 Hz.
+- **Off** restores the usual album colours and your saved track progress setting.
+
+For live music, enable **Show while playing** and allow notification access so Beacon can
+detect playback. Android calls its audio permission **Microphone**. Beacon reads the device
+output through [Android Visualizer](https://developer.android.com/reference/android/media/audiofx/Visualizer).
+If that fails or starts silent, Beacon can try media playback through Shizuku with your approval.
+You can turn that fallback off separately. Neither path opens the microphone or records the screen.
+Some players or output devices may provide no signal. The card shows the active source or a retry.
 
 ### Persistent notifications
 

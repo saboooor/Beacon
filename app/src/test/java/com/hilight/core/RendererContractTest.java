@@ -13,7 +13,8 @@ public final class RendererContractTest {
     public void compositeServiceVersionCannotReuseReleasedRenderer() {
         int serviceVersion = RendererContract.shizukuServiceVersion(11);
 
-        assertEquals(1117, serviceVersion);
+        assertEquals(1118, serviceVersion);
+        assertNotEquals(2217, RendererContract.shizukuServiceVersion(22));
         assertNotEquals(1716, RendererContract.shizukuServiceVersion(17));
         assertNotEquals(2215, RendererContract.shizukuServiceVersion(22));
         assertNotEquals(1710, RendererContract.shizukuServiceVersion(17));
