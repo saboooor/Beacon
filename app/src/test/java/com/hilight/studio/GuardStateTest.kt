@@ -1,6 +1,7 @@
 package com.hilight.studio
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -217,5 +218,36 @@ class GuardStateTest {
             Suppression.QUIET_HOURS,
             GuardState(quietEnabled = true, inQuietWindow = true, powerSaveMode = true).suppression(),
         )
+    }
+
+    @Test
+    fun `entering and leaving a dim window changes output without a pause`() {
+        val day = GuardState(quietEnabled = true, quietDim = true)
+        val night = day.copy(inQuietWindow = true)
+        assertNull(day.effects(12).ambient)
+        assertNull(night.effects(12).ambient)
+        assertEquals(1f, day.effects(12).dim, 0f)
+        assertEquals(0.12f, night.effects(12).dim, 0f)
+        assertEquals(day.effects(12), night.copy(quietEnabled = false).effects(12))
+    }
+
+    @Test
+    fun `screen on pause cannot mask battery saver or quiet hours for alerts`() {
+        val screen = GuardState(screenOffOnly = true, screenOn = true, quietEnabled = true)
+        val before = screen.effects(10)
+        for (state in listOf(screen.copy(powerSaveMode = true), screen.copy(inQuietWindow = true))) {
+            val after = state.effects(10)
+            assertEquals(before.ambient, after.ambient)
+            assertNotEquals(before.alert, after.alert)
+        }
+    }
+
+    @Test
+    fun `preview guards still change behind a face down gate and normal battery drift is ignored`() {
+        val face = GuardState(faceDownOnly = true, faceDown = false, batteryPct = 52)
+        assertEquals(face.effects(10), face.copy(batteryPct = 51).effects(10))
+        val low = face.copy(batteryPct = 1).effects(10)
+        assertEquals(face.effects(10).alert, low.alert)
+        assertEquals(Suppression.LOW_BATTERY, low.preview)
     }
 }

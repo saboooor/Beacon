@@ -418,6 +418,7 @@ class Store private constructor(private val app: Context) {
         MutableStateFlow(prefs.getInt("notifAlternateIntervalMs", 4000).coerceIn(2000, 10000))
     val notifAlternateIntervalMs: StateFlow<Int> = _notifAlternateIntervalMs.asStateFlow()
 
+    private var lastGuardEffects: GuardEffects
     private val _suppression = MutableStateFlow<Suppression?>(null)
     val suppression: StateFlow<Suppression?> = _suppression.asStateFlow()
 
@@ -580,7 +581,8 @@ class Store private constructor(private val app: Context) {
 
     init {
         Bridge.ensureFiles(app)
-        _suppression.value = suppressionNow()
+        lastGuardEffects = guardState().effects(_quietDimPct.value)
+        _suppression.value = lastGuardEffects.ambient
         // cheap clock/battery watch: quiet hours start and battery drops must take effect on their own
         main.post(object : Runnable {
             override fun run() {
@@ -2057,16 +2059,9 @@ class Store private constructor(private val app: Context) {
         batteryMinPct = _batteryMinPct.value,
     )
 
-    /** Why the array must stay dark right now, or null. */
-    private fun suppressionNow(): Suppression? = guardState().suppression()
-
     /** Scale applied to every frame — below 1 only inside a dimmed quiet window. */
     private fun dimFactor(): Float =
-        if (_quietEnabled.value && _quietDim.value && inQuietWindow()) {
-            _quietDimPct.value / 100f
-        } else {
-            1f
-        }
+        quietBrightness(_quietEnabled.value, _quietDim.value, inQuietWindow(), _quietDimPct.value)
 
     /** True while a dimmed quiet window is in effect, for the UI to explain itself. */
     fun inDimmedWindow(): Boolean = dimFactor() < 1f
@@ -2078,13 +2073,14 @@ class Store private constructor(private val app: Context) {
      * it starts a fresh auto-off window. The duty-cycle guard still bounds the total.
      */
     fun refreshSuppression(armOnRelease: Boolean = false) {
-        val was = _suppression.value
-        val now = suppressionNow()
-        if (was != now) {
-            _suppression.value = now
-            pushCurrent(arm = armOnRelease && now == null)
-            HiLightTile.refresh(app)
-        }
+        val was = lastGuardEffects
+        val now = guardState().effects(_quietDimPct.value)
+        if (was == now) return
+        lastGuardEffects = now
+        _suppression.value = now.ambient
+        val released = was.ambient != null && now.ambient == null
+        pushCurrent(arm = armOnRelease && released)
+        if (was.ambient != now.ambient) HiLightTile.refresh(app)
     }
 
     private fun send(
@@ -2120,8 +2116,9 @@ class Store private constructor(private val app: Context) {
         // quiet hours and the battery guard override the master switch, and hand the array back to
         // the system rather than merely blanking it, so the system's own alerts still work
         val guards = guardState()
-        val suppressed = guards.suppression()
-        _suppression.value = suppressed          // the UI still explains the always-on look
+        val effects = guards.effects(_quietDimPct.value)
+        lastGuardEffects = effects
+        _suppression.value = effects.ambient
         // A transient top layer lights through the global screen-off switch. A finite manual preview
         // also bypasses face-down-only so a person can test while looking at the screen; notification
         // alerts, privacy output and every non-orientation guard remain fully gated.
@@ -2139,7 +2136,7 @@ class Store private constructor(private val app: Context) {
         if (pendingManualBlackClearRequestId != null && effectiveManualRequestId == null) {
             abandonManualCleanupRequest(pendingManualBlackClearRequestId)
         }
-        val privacyAllowed = enabled && guards.alertSuppression() == null &&
+        val privacyAllowed = enabled && effects.alert == null &&
             _privacyRules.value.any { it.enabled }
         val active = backend()
         val previous = drivingTransport
@@ -2270,7 +2267,7 @@ class Store private constructor(private val app: Context) {
         val revision = ++stateRevision
         val json = Bridge.stateJson(
             rendererEnabled,
-            _priority.value, _ambient.value, alert, _ambientTimeoutMs.value, arm, dimFactor(),
+            _priority.value, _ambient.value, alert, _ambientTimeoutMs.value, arm, effects.dim,
             privacyRules = _privacyRules.value,
             privacyObserverEnabled = privacyAllowed,
             privacyOutputEnabled = privacyAllowed,
