@@ -93,7 +93,7 @@ fun ruleLabel(rule: AppRule): String =
 
 data class InstalledApp(val pkg: String, val label: String, val info: ApplicationInfo?)
 
-private data class RuleEditorState(val rule: AppRule, val isNew: Boolean)
+internal data class RuleEditorState(val rule: AppRule, val isNew: Boolean)
 
 /** "Show X for app Y" rules, plus the per-chat rules nested under the app they belong to. */
 @Composable
@@ -146,6 +146,20 @@ fun AppRulesScreen(store: Store) {
     var scoping by remember { mutableStateOf<InstalledApp?>(null) }
     var pickingChatIn by remember { mutableStateOf<InstalledApp?>(null) }
     var editing by remember { mutableStateOf<RuleEditorState?>(null) }
+    // The inspector's "Add app rule" lands here: it names the app, and this tab owns the editor.
+    // An editor that is already open keeps its draft; the request waits until it closes.
+    val ruleRequest by store.ruleRequest.collectAsStateWithLifecycle()
+    val editorFree = editing == null
+    LaunchedEffect(ruleRequest, editorFree) {
+        val pkg = ruleRequest ?: return@LaunchedEffect
+        if (!editorFree) return@LaunchedEffect
+        store.requestRuleFor(null)
+        val label = runCatching {
+            ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString()
+        }.getOrDefault(pkg)
+        editing = ruleForNotification(pkg, label, rules)
+    }
+
     var copyingFrom by remember { mutableStateOf<AppRule?>(null) }
     var editingPrivacy by remember { mutableStateOf<PrivacyRule?>(null) }
     var choosingPrivacyActivity by remember { mutableStateOf(false) }

@@ -12,6 +12,7 @@ class PendingIconAlertTest {
 
     @Test fun anotherMessageUnderTheSameKeyInvalidatesTheLookup() {
         assertFalse(pending.accepts(post.copy(messageStampMs = 43), rule))
+        assertFalse(pending.accepts(post.copy(text = "changed under the same timestamp"), rule))
         assertFalse(pending.accepts(post.copy(notifKey = "different"), rule))
         assertFalse(pending.accepts(post.copy(pkg = "other"), rule))
         assertFalse(pending.accepts(post.copy(isOngoing = true), rule))

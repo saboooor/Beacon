@@ -19,31 +19,31 @@
 
     <!-- The dialog frame -->
     <string name="inspector_title">Notification inspector</string>
-    <string name="inspector_copy_json">Copy as JSON</string>
+    <string name="inspector_copy_json">Copy</string>
     <string name="inspector_send">Send</string>
 
     <!-- Shown at the top of the dialog, and passed into inspector_export_note so the same promise
          travels with the exported data. Changing one changes both, which is the point. -->
-    <string name="inspector_privacy_note">Names, ids and structure only. Message text is never shown here and never exported.</string>
+    <string name="inspector_privacy_note">Names, ids, structure and Beacon\'s decision only. Message text is never exported; titles can contain it, so they stay hidden unless you show them.</string>
 
     <!-- How many notifications are listed. Two forms rather than a plural, because the singular
          drops the count and the ordering clause entirely. %1$d is the number of notifications. -->
-    <string name="inspector_seen_one">The last notification HiLight saw.</string>
-    <string name="inspector_seen_many">The last %1$d notifications HiLight saw, newest first.</string>
+    <string name="inspector_seen_one">The last notification Beacon saw.</string>
+    <string name="inspector_seen_many">The last %1$d notifications Beacon saw, newest first.</string>
 
     <!-- The export. This is the human-readable `note` value inside the JSON, and the only
          user-facing prose in it — every key around it stays a literal in code, because the keys are
          a diagnostic format rather than something a person reads. %1$s is inspector_privacy_note. -->
-    <string name="inspector_export_note">HiLight notification inspector, newest first. %1$s</string>
+    <string name="inspector_export_note">Beacon notification inspector, newest first. %1$s</string>
     <string name="inspector_copied_toast">Copied as JSON</string>
     <string name="inspector_share_chooser_title">Send inspector output</string>
 
     <!-- Before any notification has arrived -->
     <string name="inspector_empty_title">Nothing seen yet</string>
-    <string name="inspector_empty_body">Notifications appear here as they arrive, so leave this open — or reopen it once one has landed.</string>
-    <string name="inspector_empty_access">Nothing is seen at all without notification access. The list is kept in memory only, so it empties whenever HiLight stops.</string>
+    <string name="inspector_empty_body">Notifications appear here as they arrive.</string>
+    <string name="inspector_empty_access">Needs notification access, and the list clears when Beacon stops.</string>
 
-    <!-- The pill on each card: whether HiLight found a name to match a per-chat rule against. A
+    <!-- The pill on each card: whether Beacon found a name to match a per-chat rule against. A
          failed read is its own state rather than "no name", because the advice for each is the
          opposite of the other's. -->
     <string name="inspector_pill_read_failed">could not read</string>
@@ -66,9 +66,9 @@
     <string name="inspector_field_messaging_style_not_detected">MessagingStyle: not detected</string>
 
     <!-- What the fields above mean, said only where it is true -->
-    <string name="inspector_read_failed_note">This notification could not be read, so the fields below are missing rather than absent. That is a fault worth reporting with this output attached.</string>
-    <string name="inspector_group_summary">Group summary, which HiLight ignores so a chat cannot fire twice.</string>
-    <string name="inspector_no_name_note">This app gave no name to match on, so no per-chat rule can be written from it. A rule for the whole app still works.</string>
+    <string name="inspector_read_failed_note">This notification couldn\'t be read, so please report it with this output.</string>
+    <string name="inspector_group_summary">Group summary, which Beacon ignores so a chat cannot fire twice.</string>
+    <string name="inspector_no_name_note">This app gives no chat name, so only a whole-app rule can match it.</string>
 
     <!-- The foreground watcher's ongoing notification, and the channel it sits on. The channel name
          is the label a person reads in the system notification settings, so it is translated; the
@@ -80,11 +80,36 @@
          service_watcher_title repeats app_name deliberately rather than pointing at it, so this
          notification can be reworded without renaming the app. -->
     <string name="service_watcher_channel_name">Beacon background watcher</string>
-    <string name="service_watcher_title">Beacon</string>
-    <string name="service_watcher_text">Watching for apps with light rules</string>
-    <string name="service_watcher_text_face_down">Watching whether the phone is face down</string>
-    <string name="service_watcher_text_both">Watching light-rule apps and phone position</string>
-
-    <string name="service_watcher_title_both">Apps and position</string>
+    <string name="service_watcher_title">App rules</string>
     <string name="service_watcher_title_face_down">Face-down mode</string>
+    <string name="service_watcher_title_both">Apps and position</string>
+    <string name="service_watcher_text">Watching for apps with light rules</string>
+    <string name="service_watcher_text_face_down">Watching if the phone is face down</string>
+    <string name="service_watcher_text_both">Watching apps and phone position</string>
+
+    <string name="inspector_show_titles">Show titles</string>
+    <string name="inspector_hidden">hidden</string>
+
+    <!-- What Beacon decided for the notification: the first line of its card. It is the decision,
+         never what the LEDs did, which Beacon cannot see, so the best outcome is "light requested".
+         The rule is named by its kind only (%1$s, one of inspector_rule_*): a rule's own name can be
+         a contact's, and this screen is made to be shared. %2$s is one of suppression_* in
+         strings_common.xml or inspector_reason_* below, a short reason with no full stop. -->
+    <string name="inspector_result_requested">%1$s matched. Light requested.</string>
+    <string name="inspector_result_blocked">%1$s matched. No light: %2$s.</string>
+    <string name="inspector_rule_chat">Chat rule</string>
+    <string name="inspector_rule_keyword">Keyword rule</string>
+    <string name="inspector_rule_app">App rule</string>
+    <string name="inspector_rule_any_app">Any app rule</string>
+    <string name="inspector_reason_off">Beacon is off</string>
+    <string name="inspector_reason_dnd">Do Not Disturb</string>
+    <string name="inspector_reason_silent">silent notification</string>
+    <string name="inspector_reason_gone">removed or replaced first</string>
+    <string name="inspector_result_rule_off">No light: a matching rule is off.</string>
+    <string name="inspector_result_keyword">No light: the rule\'s keyword is missing.</string>
+    <string name="inspector_result_excluded">No light: the Any app rule excludes this app.</string>
+    <string name="inspector_result_no_rule">No rule matches.</string>
+    <string name="inspector_result_update">Update of an earlier notification, skipped.</string>
+
+    <string name="inspector_reason_unlocked">The phone was unlocked.</string>
 </resources>

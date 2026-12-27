@@ -1,5 +1,15 @@
 package com.hilight.studio
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Dp
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
@@ -131,13 +141,64 @@ fun SectionTitle(text: String, trailing: (@Composable () -> Unit)? = null) {
 }
 
 @Composable
-fun Caption(text: String, modifier: Modifier = Modifier) {
+fun Caption(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
     Text(
         text,
         style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = color,
         modifier = modifier,
     )
+}
+
+/**
+ * A caption with its one action at the right end of the same row, so the action adds no line of its
+ * own and the card keeps the height of a two-line caption. At a large font size the button goes
+ * below, where neither is squeezed.
+ */
+@Composable
+fun CaptionAction(
+    text: String,
+    button: String,
+    tonal: Boolean = true,
+    textColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    onClick: () -> Unit,
+) {
+    val action: @Composable () -> Unit = { SmallButton(button, tonal, onClick = onClick) }
+    if (largeFont()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Caption(text, color = textColor)
+            action()
+        }
+    } else {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Caption(text, Modifier.weight(1f), textColor)
+            action()
+        }
+    }
+}
+
+/** A button that shares a row with other content without making the row taller. */
+@Composable
+fun SmallButton(text: String, tonal: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    // Drawn 32 dp high without the usual 48 dp layout box; Compose still extends the touch area of a
+    // small clickable to 48 dp.
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+        Button(
+            onClick = onClick,
+            modifier = modifier.heightIn(min = 32.dp),
+            colors = if (tonal) ButtonDefaults.filledTonalButtonColors()
+            else ButtonDefaults.buttonColors(),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+        ) { ButtonLabel(text) }
+    }
 }
 
 /** Status chip with a breathing dot, the way Pixel shows a live connection. */
@@ -248,6 +309,55 @@ fun PixelTile(
             contentDescription = null,
             tint = if (enabled) accent else MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/** Font scale above which side-by-side controls stop fitting their words (U-05, font 2.0). */
+private const val LARGE_FONT_SCALE = 1.3f
+
+/** True when the user's font size is large enough that rows of controls should stack. */
+@Composable
+fun largeFont(): Boolean = LocalDensity.current.fontScale > LARGE_FONT_SCALE
+
+/**
+ * Equal-width buttons side by side, or stacked full width when that would cut a label to "Ex…":
+ * at a large font size (U-05), and whenever a button's whole label doesn't fit its share of the
+ * row, as at the largest display size, where "Import" showed as "Imp…" (NIT-6). [content] receives
+ * the modifier each button should use; the group sets every button's width itself.
+ */
+@Composable
+fun ButtonGroup(content: @Composable (Modifier) -> Unit) {
+    val alwaysStack = largeFont()
+    Layout(
+        content = { content(Modifier) },
+        modifier = Modifier.fillMaxWidth(),
+    ) { buttons, constraints ->
+        val width = constraints.maxWidth
+        val rowGap = 10.dp.roundToPx()
+        val stackGap = 8.dp.roundToPx()
+        val count = buttons.size.coerceAtLeast(1)
+        val share = ((width - rowGap * (count - 1)) / count).coerceAtLeast(0)
+        val stack = alwaysStack || buttons.any { it.maxIntrinsicWidth(constraints.maxHeight) > share }
+        val placeables = buttons.map {
+            it.measure(Constraints.fixedWidth(if (stack) width else share))
+        }
+        val height = if (stack) {
+            placeables.sumOf { it.height } + stackGap * (placeables.size - 1).coerceAtLeast(0)
+        } else {
+            placeables.maxOfOrNull { it.height } ?: 0
+        }
+        layout(width, height) {
+            var offset = 0
+            placeables.forEach { p ->
+                if (stack) {
+                    p.placeRelative(0, offset)
+                    offset += p.height + stackGap
+                } else {
+                    p.placeRelative(offset, (height - p.height) / 2)
+                    offset += share + rowGap
+                }
+            }
+        }
     }
 }
 
