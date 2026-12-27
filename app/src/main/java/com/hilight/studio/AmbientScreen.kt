@@ -4,8 +4,6 @@ import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,7 +49,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -59,8 +56,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -722,76 +717,4 @@ internal fun LedPaletteEditor(
         onColor = { color -> onChange(colours.toMutableList().also { it[editingLed] = color }) },
         label = stringResource(R.string.style_led_number, editingLed + 1),
     )
-}
-
-@Composable
-internal fun LedSelector(
-    colours: List<Int>,
-    editingLed: Int,
-    numbered: Boolean = false,
-    onSelect: (Int) -> Unit,
-) {
-    // Two rows of four: eight 48 dp targets don't fit one row.
-    Column(Modifier.selectableGroup()) {
-        colours.chunked(4).forEachIndexed { row, rowColours ->
-            Row(Modifier.fillMaxWidth()) {
-                rowColours.forEachIndexed { column, c ->
-                    val i = row * 4 + column
-                    LedSwatch(
-                        color = c,
-                        selected = i == editingLed,
-                        name = stringResource(R.string.style_led_number, i + 1),
-                        number = if (numbered) i + 1 else null,
-                        modifier = Modifier.weight(1f),
-                    ) { onSelect(i) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LedSwatch(
-    color: Int,
-    selected: Boolean,
-    name: String,
-    number: Int?,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val haptics = LocalHapticFeedback.current
-    val scale = animateFloatAsState(if (selected) 1.1f else 1f, Motion.touch, label = "ledSwatch")
-    // A 48 dp radio target named "LED 3", around the visible circle (C-19).
-    Box(
-        modifier
-            .heightIn(min = 48.dp)
-            .selectable(selected = selected, role = Role.RadioButton) {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                onClick()
-            }
-            .semantics { contentDescription = name },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier
-                .size(40.dp)
-                .scaledBy(scale)
-                .background(Color(color), CircleShape)
-                .border(
-                    if (selected) 3.dp else 1.dp,
-                    if (selected) MaterialTheme.colorScheme.onSurface
-                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    CircleShape,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (number != null) {
-                Text(
-                    number.toString(),
-                    color = if (Color(color).luminance() > 0.18f) Color.Black else Color.White,
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            }
-        }
-    }
 }

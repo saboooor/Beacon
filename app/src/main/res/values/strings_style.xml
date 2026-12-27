@@ -26,7 +26,7 @@
 
     <!-- Per-LED colours. %1$d is an LED's position in the array, counted from the flash. -->
     <string name="style_per_led_colours">Per-LED colours</string>
-    <string name="style_per_led_hint">LED 1 is next to the flash.</string>
+    <string name="style_per_led_hint">Tap a light in the preview to change its colour.</string>
     <string name="style_led_number">LED %1$d</string>
 
     <string name="style_rotate_fade">Fade between colours</string>
@@ -101,7 +101,7 @@
     <string name="music_bass">Bass</string>
     <string name="music_meter_hint">The louder the music, the further the ring fills clockwise.</string>
     <string name="music_bass_hint">All eight LEDs pulse together with the bass below 200 Hz.</string>
-    <string name="music_bands_hint">Pick an LED, then choose its frequency range. LED 1 is at the top of the preview. The rest follow clockwise.</string>
+    <string name="music_bands_hint">Tap a light in the preview, then choose its frequency range.</string>
     <string name="music_reset">Reset</string>
     <string name="music_assignment">LED %1$d · %2$s</string>
     <string name="music_band_low">Below %1$d Hz</string>

@@ -16,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -30,7 +31,13 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
-internal fun MusicLookControls(look: MusicLook, palette: List<Int>?, onChange: (MusicLook) -> Unit) {
+internal fun MusicLookControls(
+    look: MusicLook,
+    palette: List<Int>?,
+    levels: State<Long?>? = null,
+    demo: Boolean = false,
+    onChange: (MusicLook) -> Unit,
+) {
     SectionTitle(stringResource(R.string.music_visualizer))
     SegmentedSelector(
         options = MusicStyle.entries,
@@ -61,7 +68,10 @@ internal fun MusicLookControls(look: MusicLook, palette: List<Int>?, onChange: (
                 }
             } else Caption(hint)
             val colors = palette ?: remember { MediaTracker.fallbackLedColors(0) }
-            LedSelector(colors, selected, numbered = true) { selected = it }
+            LedSelector(
+                colors, selected, onSelect = { selected = it },
+                levels = levels, demo = look.takeIf { demo },
+            )
             Box {
                 OutlinedButton(onClick = { choosing = true }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.music_assignment, selected + 1, bandLabel(look.bands[selected])))
