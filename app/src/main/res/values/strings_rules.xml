@@ -63,6 +63,8 @@
     <string name="rules_notif_until_dismissed_hint">Keeps the notification pattern playing until the notification is dismissed from the shade instead of turning off after a set duration.</string>
     <string name="rules_stop_when_unlocked">Stop pattern when phone is unlocked</string>
     <string name="rules_stop_when_unlocked_hint">Dismisses the pattern once the phone is unlocked, so it does not play again even when locked again.</string>
+    <string name="rules_start_when_locked">Only start alerts while locked</string>
+    <string name="rules_start_when_locked_hint">Skip new alerts while the phone is unlocked. Unlocking always ends a timed alert in progress.</string>
     <string name="rules_only_face_down">Only when the phone is face down</string>
     <string name="rules_time_per_cycle">Time per cycle</string>
     <string name="rules_brightness">Brightness</string>

@@ -108,6 +108,8 @@
     <!-- "Stop pattern when phone is unlocked" -->
     <string name="rules_stop_when_unlocked">ロック解除で点灯を停止</string>
     <string name="rules_stop_when_unlocked_hint">通知リストから消去しなくても、一度ロックを解除すると再ロック後も点灯しません。</string>
+    <string name="rules_start_when_locked">ロック中のみ点灯を開始</string>
+    <string name="rules_start_when_locked_hint">ロック解除中の新しい通知では点灯しません。時間を指定した点灯は、この設定にかかわらずロックを解除すると終了します。</string>
     <!-- "Only when the phone is face down" -->
     <string name="rules_only_face_down">端末を伏せたときのみ</string>
     <!-- "Time per cycle" -->

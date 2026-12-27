@@ -1030,17 +1030,18 @@ private fun RuleEditorDialog(
                     }
                     Caption(stringResource(R.string.rules_ignore_silent_hint))
                     ToggleRow(stringResource(R.string.rules_notif_until_dismissed), r.stayUntilDismissed) {
-                        r = r.copy(stayUntilDismissed = it)
+                        r = r.withDismissalMode(it)
                     }
                     Caption(stringResource(R.string.rules_notif_until_dismissed_hint))
-                    if (r.stayUntilDismissed) {
-                        ToggleRow(
-                            stringResource(R.string.rules_stop_when_unlocked), r.stopWhenUnlocked,
-                        ) {
-                            r = r.copy(stopWhenUnlocked = it)
-                        }
-                        Caption(stringResource(R.string.rules_stop_when_unlocked_hint))
-                    } else {
+                    val unlockLabel = if (r.stayUntilDismissed) R.string.rules_stop_when_unlocked
+                        else R.string.rules_start_when_locked
+                    val unlockHint = if (r.stayUntilDismissed) R.string.rules_stop_when_unlocked_hint
+                        else R.string.rules_start_when_locked_hint
+                    ToggleRow(stringResource(unlockLabel), r.stopWhenUnlocked) {
+                        r = r.copy(stopWhenUnlocked = it)
+                    }
+                    Caption(stringResource(unlockHint))
+                    if (!r.stayUntilDismissed) {
                         ToggleRow(stringResource(R.string.rules_repeat_pending), r.repeatWhilePending) {
                             r = r.copy(repeatWhilePending = it)
                         }

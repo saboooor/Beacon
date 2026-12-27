@@ -231,6 +231,12 @@ data class AppRule(
      */
     val id: String get() = stableId ?: "$pkg|${trigger.name}|${conversationKey ?: conversationName ?: ""}"
 
+    /** Only finite alerts can request reminder pulses. Unlock gating applies to either mode. */
+    internal fun withDismissalMode(stay: Boolean): AppRule = copy(
+        stayUntilDismissed = stay,
+        repeatWhilePending = !stay && repeatWhilePending,
+    )
+
     val safeRepeatPulseMs: Int get() = repeatPulseMs.coerceIn(1_000, 3_000)
     // At least four dark milliseconds per lit millisecond; the old 1s / 5s minimum stays valid.
     val safeRepeatIntervalMs: Int get() = repeatIntervalMs.coerceIn(5_000, 60_000).coerceAtLeast(safeRepeatPulseMs * 5)
@@ -295,7 +301,8 @@ data class AppRule(
             ignoreSilent = o.optBoolean("ignoreSilent", false),
             stayUntilDismissed = o.optBoolean("stayUntilDismissed", false),
             stopWhenUnlocked = o.optBoolean("stopWhenUnlocked", false),
-            repeatWhilePending = o.optBoolean("repeatWhilePending", false),
+            // Older editors could leave reminders checked behind the persistent-alert switch.
+            repeatWhilePending = !o.optBoolean("stayUntilDismissed", false) && o.optBoolean("repeatWhilePending", false),
             repeatIntervalMs = o.optInt("repeatIntervalMs", 15_000).coerceIn(5_000, 60_000),
             repeatPulseMs = o.optInt("repeatPulseMs", 1_000).coerceIn(1_000, 3_000),
             useAppColor = o.optBoolean("useAppColor", o.optBoolean("appColor", false)),
