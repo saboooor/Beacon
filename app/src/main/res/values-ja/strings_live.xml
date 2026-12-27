@@ -64,10 +64,10 @@
     <!-- "Resting to protect the LEDs — they have been lit too much recently." -->
     <string name="live_safety_resting">LED を保護するため休止しています。直近の点灯時間が長すぎました。</string>
     <!-- "Auto-off reached. Change the style or flip the switch to light it again." -->
-    <string name="live_safety_timed_out">自動オフに達しました。もう一度点灯するには、スタイルを変えるかスイッチを切り替えてください。</string>
+    <string name="live_safety_timed_out">自動オフになりました。</string>
     <!-- "Auto-off in %1$ds · duty used %2$d%%" — "used" is left implied: the line has to stay on one
          row next to the pid caption -->
-    <string name="live_safety_countdown">自動オフまで %1$d秒 · 点灯時間 %2$d%%</string>
+    <string name="live_safety_countdown">あと %1$d秒で消灯</string>
     <!-- "Auto-off in %1$ds · safety limits disabled" -->
     <string name="live_safety_disabled_countdown">自動オフまで %1$d秒 · 制限無効</string>
     <!-- "Safety limits disabled" -->
@@ -138,4 +138,9 @@
     <string name="widget_percent">%1$d%%</string>
 
     <string name="live_rules_only">ルールのみ</string>
+    <string name="live_duty_used">点灯時間 %1$d%%</string>
+    <string name="live_light_again">もう一度点灯</string>
+    <string name="live_main_style_changed">基本スタイルを変更しました</string>
+    <string name="live_tests_turn_on_first">先に Beacon をオンにしてください。</string>
+    <string name="live_use_style">このスタイルを使う</string>
 </resources>

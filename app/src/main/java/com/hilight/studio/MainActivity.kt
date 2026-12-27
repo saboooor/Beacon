@@ -2,6 +2,7 @@ package com.hilight.studio
 
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -13,7 +14,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -29,6 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
@@ -64,7 +65,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -133,44 +133,93 @@ private enum class Tab(@StringRes val labelRes: Int, val icon: ImageVector) {
     SETUP(R.string.tab_setup, Icons.Rounded.Settings),
 }
 
+/**
+ * Explains what the safety limits are doing, so dark lights never look like a fault.
+ *
+ * The countdown ticks locally between status polls, which arrive about every 1.5 s.
+ */
 @Composable
-internal fun SafetyDetails(status: HelperStatus) {
-    var elapsedMs by remember(status.ambientRemainingMs, status.ambientHeld) { mutableLongStateOf(0L) }
-    LaunchedEffect(status.ambientRemainingMs, status.ambientHeld) {
-        while (true) {
-            delay(500)
-            elapsedMs += 500
-        }
-    }
-    val remaining = (status.ambientRemainingMs - elapsedMs).coerceAtLeast(0)
-
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        val safetyLine = when {
-            status.resting -> stringResource(R.string.live_safety_resting)
-            !status.safetyGuards -> stringResource(R.string.live_safety_disabled)
-            status.ambientHeld || remaining == 0L -> stringResource(R.string.live_safety_timed_out)
-            else -> stringResource(R.string.live_safety_countdown, remaining / 1000, status.dutyPct)
-        }
-        Text(safetyLine, style = MaterialTheme.typography.bodyMedium)
-        Text(
-            stringResource(
-                R.string.live_renderer_pid,
-                status.pid,
-                stringResource(
-                    if (status.sessionOpen) R.string.live_session_open
-                    else R.string.live_session_closed
-                ),
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+internal fun SafetyState(light: MainLight, current: Boolean, litUntil: Long, onLightAgain: () -> Unit) {
+    when (light) {
+        MainLight.RESTING -> Caption(stringResource(R.string.live_safety_resting))
+        MainLight.AUTO_OFF -> CaptionAction(
+            text = stringResource(R.string.live_safety_timed_out),
+            button = stringResource(R.string.live_light_again),
+            onClick = onLightAgain,
         )
+        MainLight.LIT -> {
+            // Rounded up, so the last second reads 1 and not 0.
+            val secondsLeft = { (litUntil - SystemClock.elapsedRealtime() + 999) / 1000 }
+            var seconds by remember { mutableLongStateOf(secondsLeft().coerceAtLeast(1)) }
+            // Ticks only while the screen is started, and stops at zero (N-17). A line on its way out
+            // keeps the time it had: switching off ends the light time at once.
+            val lifecycleOwner = LocalLifecycleOwner.current
+            LaunchedEffect(litUntil, current, lifecycleOwner) {
+                if (current) lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    var left = secondsLeft()
+                    while (left > 0) {
+                        seconds = left
+                        delay(500)
+                        left = secondsLeft()
+                    }
+                }
+            }
+            Caption(stringResource(R.string.live_safety_countdown, seconds))
+        }
+        else -> Unit
     }
+}
+
+@Composable
+private fun rememberMainStyle(store: Store, status: HelperStatus): Pair<MainLight, Long> {
+    val window by store.ambientWindowUntil.collectAsStateWithLifecycle()
+    val readAt = remember(status) { SystemClock.elapsedRealtime() }
+    val litUntil = mainStyleLitUntil(status, window, readAt)
+    val enabled by store.enabled.collectAsStateWithLifecycle()
+    val ambient by store.ambient.collectAsStateWithLifecycle()
+    val suppression by store.suppression.collectAsStateWithLifecycle()
+    val light = mainLight(
+        store.isRendererConnectedForUi(status), enabled, suppression != null,
+        status.resting, ambient.pattern, timedOut = !rememberBeforeElapsed(litUntil),
+    )
+    return light to litUntil
+}
+
+@Composable
+internal fun SafetyDetails(store: Store, status: HelperStatus) {
+    val (light, litUntil) = rememberMainStyle(store, status)
+    if (!status.safetyGuards || litUntil == Long.MAX_VALUE) {
+        Caption(stringResource(R.string.live_safety_disabled))
+    } else {
+        SafetyState(light, current = true, litUntil, onLightAgain = { store.pushCurrent() })
+        Caption(stringResource(R.string.live_duty_used, status.dutyPct))
+    }
+    Caption(
+        stringResource(
+            R.string.live_renderer_pid, status.pid,
+            stringResource(if (status.sessionOpen) R.string.live_session_open else R.string.live_session_closed),
+        )
+    )
+}
+
+/** True until the elapsed-realtime moment [untilElapsed], then false; recomposes only at the edge. */
+@Composable
+private fun rememberBeforeElapsed(untilElapsed: Long): Boolean {
+    var before by remember(untilElapsed) {
+        mutableStateOf(SystemClock.elapsedRealtime() < untilElapsed)
+    }
+    LaunchedEffect(untilElapsed) {
+        val left = untilElapsed - SystemClock.elapsedRealtime()
+        if (left > 0) delay(left)
+        before = false
+    }
+    return before
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun App(store: Store, setupRequests: Int) {
-    // saved, so a rotation or a recreated activity does not drop the user back on Live
+    // saved, so a rotation or a recreated activity does not drop the user back on Style
     var tabIndex by rememberSaveable { mutableIntStateOf(if (setupRequests > 0) Tab.SETUP.ordinal else 0) }
     // An intent that reaches an existing or restored activity overrides the saved tab.
     LaunchedEffect(setupRequests) { if (setupRequests > 0) tabIndex = Tab.SETUP.ordinal }
@@ -199,6 +248,7 @@ private fun App(store: Store, setupRequests: Int) {
     LaunchedEffect(owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
+                withContext(Dispatchers.IO) { store.prefetchStatus() }
                 store.refreshStatus()
                 delay(1500)
             }
@@ -209,18 +259,21 @@ private fun App(store: Store, setupRequests: Int) {
     val modelName = profile.labelRes?.let { stringResource(it) } ?: profile.label
 
     val shown = previewLook ?: ambient
-    val activeLight = (enabled || previewLook != null) && status.alive
+    val connected = store.isRendererConnectedForUi(status)
+    val (light, _) = rememberMainStyle(store, status)
+    val activeLight = connected && (previewLook != null || light == MainLight.LIT)
     val statusText = when {
         !profile.hasHiLight -> stringResource(R.string.live_status_unavailable)
         previewLook != null -> stringResource(
             R.string.live_status_testing,
             stringResource(shown.pattern.labelRes),
         )
-        !status.alive -> stringResource(R.string.tile_no_renderer)
+        !connected -> stringResource(R.string.tile_no_renderer)
         !enabled -> stringResource(R.string.live_status_system)
         status.resting -> stringResource(R.string.tile_resting)
         suppression != null -> stringResource(suppression!!.shortRes)
-        status.ambientHeld -> stringResource(R.string.tile_timed_out)
+        light == MainLight.RULES_ONLY -> stringResource(R.string.live_rules_only)
+        light == MainLight.AUTO_OFF -> stringResource(R.string.tile_timed_out)
         else -> stringResource(
             R.string.live_status_on,
             stringResource(ambient.pattern.labelRes),
@@ -282,18 +335,13 @@ private fun App(store: Store, setupRequests: Int) {
                             stringResource(R.string.live_hint_no_array, modelName),
                             style = MaterialTheme.typography.bodyMedium,
                         )
-                    } else if (!status.alive) {
+                    } else if (!connected) {
                         Text(
                             stringResource(R.string.live_hint_no_renderer),
                             style = MaterialTheme.typography.bodyMedium,
                         )
-                    } else if (status.resting) {
-                        Text(
-                            stringResource(R.string.live_safety_resting),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
                     } else if (enabled) {
-                        SafetyDetails(status)
+                        SafetyDetails(store, status)
                     }
                 }
             },
@@ -353,7 +401,7 @@ private fun App(store: Store, setupRequests: Int) {
                     }
                 },
                 actions = {
-                    val rendererConnected = store.isRendererConnectedForUi(status)
+                    val rendererConnected = connected
                     if (rendererConnected) {
                         LivePill(
                             text = stringResource(

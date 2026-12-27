@@ -84,7 +84,7 @@ fun ConnectionSetupDialog(
             ) {
                 if (rendererConnected) {
                     PixelCard(tone = 0) {
-                        SafetyDetails(status)
+                        SafetyDetails(store, status)
                     }
                 }
 

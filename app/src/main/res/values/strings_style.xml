@@ -75,7 +75,10 @@
          is in every language unless the translator has a local convention for it. -->
     <string name="style_import_json_field">JSON</string>
     <string name="style_import_failed">That JSON could not be read</string>
-    <string name="style_import_count">Imported %1$d</string>
+    <plurals name="style_import_count">
+        <item quantity="one">Imported %1$d preset.</item>
+        <item quantity="other">Imported %1$d presets.</item>
+    </plurals>
     <!-- Title the system share sheet is given when presets are exported -->
     <string name="style_export_chooser">Export presets</string>
 
@@ -102,4 +105,15 @@
     <string name="media_track_progress_hint">Illuminates all 8 LEDs at the start of a song, draining to 0 LEDs at the end.</string>
 
     <string name="style_turn_on">Turn on</string>
+    <string name="style_auto_off">Auto-off %1$s</string>
+    <string name="style_fill_all">Fill all eight LEDs</string>
+    <string name="style_fill_done">All eight LEDs changed</string>
+    <string name="style_main_style">Main style</string>
+    <string name="style_paste">Paste</string>
+    <string name="style_preset_applied">%1$s applied</string>
+    <string name="style_preset_delete">Delete %1$s</string>
+    <string name="style_preset_deleted">%1$s deleted</string>
+    <string name="style_rotate_colours">Rotate the colours</string>
+    <string name="style_this_colour">This colour</string>
+    <string name="style_time_per_step">Time per step</string>
 </resources>

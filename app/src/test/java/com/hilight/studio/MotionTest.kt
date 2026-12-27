@@ -11,6 +11,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
@@ -33,6 +34,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -41,6 +43,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSystemClock
 
 /** What the screens' motion depends on: when it runs, where it lands, and that nothing steps. */
 @RunWith(RobolectricTestRunner::class)
@@ -171,6 +174,32 @@ class MotionTest {
             assertEquals(count, compose.onNodeWithText("3 saved").fetchSemanticsNode().id)
             compose.onNodeWithText("8 LEDs").assertDoesNotExist()
         }
+    }
+
+    @Test
+    fun `the auto-off countdown never says 0 and keeps its time on the way out`() {
+        compose.mainClock.autoAdvance = false
+        fun inMs(ms: Long) = SystemClock.elapsedRealtime() + ms
+        var until by mutableLongStateOf(inMs(2_500))
+        var current by mutableStateOf(true)
+        compose.setContent {
+            HiLightTheme(dynamicColor = false) { SafetyState(MainLight.LIT, current, until) {} }
+        }
+        fun pass(ms: Long) {
+            ShadowSystemClock.advanceBy(Duration.ofMillis(ms))
+            compose.mainClock.advanceTimeBy(600)
+        }
+        compose.onNodeWithText("Turns off in 3s").assertExists()
+        pass(1_000)
+        compose.onNodeWithText("Turns off in 2s").assertExists()
+        pass(5_000)
+        compose.onNodeWithText("Turns off in 2s").assertExists()
+        compose.change { until = inMs(9_500) }
+        pass(0)
+        compose.onNodeWithText("Turns off in 10s").assertExists()
+        compose.change { current = false }
+        pass(3_000)
+        compose.onNodeWithText("Turns off in 10s").assertExists()
     }
 
     @Test

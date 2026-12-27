@@ -93,6 +93,7 @@ fun DeviceSignalsSection(store: Store) {
                         LedSwatch(
                             color = c,
                             selected = i == editingLed,
+                            name = stringResource(R.string.style_led_number, i + 1),
                             modifier = Modifier.weight(1f),
                         ) { editingLed = i }
                     }
