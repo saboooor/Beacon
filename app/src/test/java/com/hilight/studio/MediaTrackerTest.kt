@@ -1,6 +1,7 @@
 package com.hilight.studio
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -9,6 +10,24 @@ import org.junit.Test
 import kotlin.math.abs
 
 class MediaTrackerTest {
+
+    @Test
+    fun `removing another notification from the player leaves playback alone`() {
+        val source = TrackedMediaSource("player", isPlaying = true, notificationKey = "now-playing")
+        assertFalse(source.removeNotification("download"))
+        assertTrue(source.isPlaying)
+        assertEquals("now-playing", source.notificationKey)
+    }
+
+    @Test
+    fun `only the latest media key can retire a notification-only source`() {
+        val source = TrackedMediaSource("player", notificationKey = "old")
+        source.notificationKey = "new"
+        assertFalse(source.removeNotification("old"))
+        assertTrue(source.removeNotification("new"))
+        assertNull(source.notificationKey)
+        assertFalse(source.removeNotification("new"))
+    }
 
     @Test
     fun `hsvToColor and colorToHsv roundtrip preserves primary hues`() {
