@@ -14,11 +14,10 @@
     <!-- Auto-off -->
     <!-- "Auto-off" -->
     <string name="setup_auto_off_title">自動オフ</string>
-    <!-- "The always-on look switches itself off after this. App rules still work." -->
-    <string name="setup_auto_off_body">常時点灯スタイルはこの時間が過ぎると自動でオフになります。アプリ別ルールはそのまま動作します。</string>
-    <!-- "Hardware protection is always on: brightness eases down after 10s of unbroken light, and the
-         array rests if it has been lit for more than half of the last 10 minutes." -->
-    <string name="setup_auto_off_protection">ハードウェア保護は常に有効です。10 秒続けて点灯すると明るさが徐々に下がり、直近 10 分のうち半分以上点灯していた場合は LED アレイが休止します。</string>
+    <!-- "App rules still work after the main style turns off." -->
+    <string name="setup_auto_off_body">基本スタイルが消灯しても、アプリ別ルールは動作します。</string>
+    <!-- "Brightness eases down after 10 s of light, and the lights rest if lit for over half of 10 minutes." -->
+    <string name="setup_auto_off_protection">10 秒点灯すると明るさが下がり、10 分のうち半分以上点灯すると LED が休止します。</string>
     <!-- "Stay on for" -->
     <string name="setup_stay_on_for">点灯時間</string>
 
@@ -37,12 +36,12 @@
     <string name="setup_warn_long_confirm_body">最大 5 分の連続点灯は電池を消費します。端末がスリープに入るとアニメーションは点灯したまま停止します。設定はいつでも戻せます。</string>
 
     <!-- Conditions that enable a glow are distinct from conditions that pause output. -->
-    <!-- "When HiLight can glow" -->
-    <string name="setup_glow_conditions_title">HiLight が点灯できる条件</string>
-    <!-- "When HiLight should pause" -->
-    <string name="setup_pause_conditions_title">HiLight を一時停止する条件</string>
-    <!-- "Only while the screen is off" -->
-    <string name="setup_screen_off_only">画面消灯時のみ</string>
+    <!-- "When Beacon can glow" -->
+    <string name="setup_glow_conditions_title">Beacon が点灯できる条件</string>
+    <!-- "When Beacon should pause" -->
+    <string name="setup_pause_conditions_title">Beacon を一時停止する条件</string>
+    <!-- "Main style only while the screen is off" -->
+    <string name="setup_screen_off_only">基本スタイルは画面消灯時のみ</string>
     <!-- "Only while the phone is face down" -->
     <string name="setup_face_down_only">端末を伏せたときのみ</string>
     <!-- "From %1$s" — %1$s is a 24-hour clock time -->
@@ -61,16 +60,9 @@
     <string name="setup_pause_low_battery">電池残量が少ないときは停止</string>
     <!-- "Pause below" -->
     <string name="setup_pause_below">停止する残量</string>
-    <!-- "Ignored while charging. Battery Saver pauses it either way." -->
-    <string name="setup_battery_note">充電中は適用されません。バッテリーセーバー中はいずれの場合も停止します。</string>
+    <!-- "Ignored while charging." -->
+    <string name="setup_battery_note">充電中は適用されません。</string>
 
-    <!-- Charging battery indicator -->
-    <!-- "Charging battery indicator" -->
-    <string name="setup_charging_title">充電中のバッテリー表示</string>
-    <!-- "Show battery level while charging" -->
-    <string name="setup_charging_enabled">充電中に電池残量を表示</string>
-    <!-- "Shows a gradient from red to green indicating charge progress across the LEDs." -->
-    <string name="setup_charging_hint">赤から緑へのグラデーションで電池残量を表示します。</string>
     <!-- "Breathe active LED" -->
     <string name="setup_charging_breathe">充電中の LED を明滅</string>
     <!-- "Gently pulses only the leading LED to show active charging." -->
@@ -83,8 +75,7 @@
     <!-- Privileged access -->
     <!-- "Privileged access" -->
     <string name="setup_privileged_title">特権アクセス</string>
-    <!-- "The renderer needs shell-UID privileges. Choose how it starts." -->
-    <string name="setup_privileged_body">レンダラーには shell UID の権限が必要です。起動方法を選んでください。</string>
+
     <!-- "Prefers Shizuku, falls back to ADB." -->
     <string name="setup_transport_auto_note">Shizuku を優先し、使えない場合は ADB を使います。</string>
 
@@ -104,29 +95,28 @@
     <!-- "After Shizuku restarts (or a reboot), reopen this app once to reattach." -->
     <string name="shizuku_reattach_note">Shizuku を再起動した後、または端末を再起動した後は、このアプリを一度開き直して再接続してください。</string>
     <!-- "No computer needed — start it via Wireless debugging." -->
-    <string name="shizuku_not_installed_body">パソコンは不要です。ワイヤレスデバッグから起動できます。</string>
+    <string name="shizuku_not_installed_body">パソコンは不要で、ワイヤレスデバッグから起動できます。</string>
     <!-- "Get Shizuku" -->
     <string name="shizuku_get">Shizuku を入手</string>
-    <!-- "Start it under Wireless debugging. Needed again after each reboot." -->
-    <string name="shizuku_not_running_body">ワイヤレスデバッグから起動してください。端末を再起動するたびに必要です。</string>
+    <!-- "Start it under Wireless debugging after each reboot." -->
+    <string name="shizuku_not_running_body">再起動のたびにワイヤレスデバッグから起動してください。</string>
     <!-- "Open Shizuku" -->
     <string name="shizuku_open">Shizuku を開く</string>
     <!-- "Check again" -->
     <string name="shizuku_check_again">再確認</string>
-    <!-- "Running. Approve this app to use it." -->
-    <string name="shizuku_needs_permission_body">起動しています。このアプリの使用を許可してください。</string>
+    <!-- "Shizuku is running, so approve this app." -->
+    <string name="shizuku_needs_permission_body">Shizuku は起動中のため、このアプリを許可してください。</string>
     <!-- "Request access" -->
     <string name="shizuku_request_access">許可を求める</string>
-    <!-- "Renderer running in Shizuku's shell-UID process." -->
-    <string name="shizuku_connected_body">レンダラーは Shizuku の shell UID プロセスで動作しています。</string>
+
     <!-- "Disconnect" -->
     <string name="shizuku_disconnect">切断</string>
     <!-- "service returned a dead binder" — HiLight's own diagnosis, so it is translated -->
     <string name="shizuku_error_dead_binder">サービスが無効なバインダーを返しました</string>
     <!-- "Shizuku is too old; v12 or newer is required" -->
     <string name="shizuku_error_too_old">Shizuku のバージョンが古すぎます。v12 以降が必要です</string>
-    <!-- "The renderer did not match this app. Restart Shizuku and try again." -->
-    <string name="shizuku_error_renderer_incompatible">レンダラーがこのアプリと一致しません。Shizuku を再起動して、もう一度お試しください。</string>
+    <!-- "The connection didn't match this app, so restart Shizuku." -->
+    <string name="shizuku_error_renderer_incompatible">接続がこのアプリと一致しないため、Shizuku を再起動してください。</string>
     <!-- "Could not reach Shizuku." -->
     <string name="shizuku_unreachable">Shizuku に接続できませんでした。</string>
     <!-- "Retry" -->
@@ -137,12 +127,10 @@
     <!-- The ADB card. The combined command between these captions is an untranslated literal. -->
     <!-- "ADB" -->
     <string name="adb_title">ADB</string>
-    <!-- "Run the one copied command with the phone plugged in. Nothing to push. Re-run after a reboot.
-         It stops old renderers, waits for confirmed exit, then starts one new helper." -->
-    <string name="adb_body">端末を接続した状態で、コピーした 1 つのコマンドを実行してください。転送するファイルはありません。端末を再起動したら再実行が必要です。このコマンドは古いレンダラーを停止し、終了を確認してから、新しいヘルパーを 1 つ起動します。</string>
-    <!-- "Works in Terminal on macOS and Linux, and in PowerShell. In Windows Command Prompt, copy the
-         cmd.exe version instead — it has no single quotes." -->
-    <string name="adb_shells_note">macOS と Linux のターミナル、および PowerShell で動作します。Windows のコマンドプロンプトでは、シングルクォートを使わない cmd.exe 用をコピーしてください。</string>
+    <!-- "Run the copied command with the phone plugged in, and again after each reboot." -->
+    <string name="adb_body">端末を接続してコピーしたコマンドを実行し、再起動のたびに再実行してください。</string>
+    <!-- "For Windows Command Prompt, copy the cmd.exe version." -->
+    <string name="adb_shells_note">Windows のコマンドプロンプトでは cmd.exe 用をコピーしてください。</string>
     <!-- "Copy" -->
     <string name="adb_copy">コピー</string>
     <!-- "Copy for cmd.exe" -->
@@ -151,9 +139,8 @@
     <string name="adb_copied">コマンドをコピーしました</string>
     <!-- "cmd.exe version copied" -->
     <string name="adb_copied_cmd">cmd.exe 用をコピーしました</string>
-    <!-- "The command normally prints nothing because the helper runs in the background and writes to
-         its log. The array response or helper log confirms startup." -->
-    <string name="adb_verify_note">ヘルパーはバックグラウンドで動作し、出力はログに書き込まれるため、通常このコマンドは何も表示しません。LED アレイの反応またはヘルパーログで起動を確認してください。</string>
+    <!-- "The command prints nothing; the lights or the helper log confirm it started." -->
+    <string name="adb_verify_note">コマンドは何も表示せず、起動は LED の反応かヘルパーログで確認できます。</string>
     <!-- "Send to computer" -->
     <string name="adb_send">パソコンに送る</string>
     <!-- "Send command" -->
@@ -166,26 +153,23 @@
     <string name="setup_state_granted">許可済み</string>
     <!-- "needed" -->
     <string name="setup_state_needed">許可が必要</string>
-    <!-- "Lets rules see which app notified you." -->
-    <string name="setup_notif_body">どのアプリから通知が届いたかをルールが判別できるようになります。</string>
+    <!-- "Needed for notification rules, calls and album artwork colours." -->
+    <string name="setup_notif_body">通知ルール、着信、アルバムアートの色の表示に必要です。</string>
     <!-- "Open notification access" -->
     <string name="setup_open_notif_access">通知へのアクセスを開く</string>
-    <!-- "Shows what HiLight reads from each notification. No message text." -->
-    <string name="setup_inspector_body">HiLight が各通知から読み取った内容を表示します。メッセージ本文は含みません。</string>
+    <!-- "Shows what Beacon reads from each notification and what it decided, without message text." -->
+    <string name="setup_inspector_body">各通知から Beacon が読み取る内容と判定を、本文なしで表示します。</string>
     <!-- "Notification inspector" -->
     <string name="setup_inspector_button">通知インスペクター</string>
-    <!-- "Stay on until dismissed" -->
-    <string name="setup_notif_until_dismissed">通知が消えるまで点灯</string>
-    <!-- "Keeps the notification pattern playing until the notification is dismissed from the shade instead of turning off after a set duration." -->
-    <string name="setup_notif_until_dismissed_hint">一定時間で消灯する代わりに、通知が消去されるまで点灯パターンを継続します。</string>
+
     <!-- "Alternate pattern every" -->
     <string name="setup_notif_alternate_interval">切り替え間隔</string>
     <!-- "When multiple notifications are present, alternates between each notification's pattern and colour." -->
     <string name="setup_notif_alternate_hint">複数の通知がある場合、それぞれの通知のパターンと色を交互に切り替えます。</string>
 
     <!-- The remembered chat names -->
-    <!-- "No chats remembered yet. Chats are listed here so per-contact rules need no typing." -->
-    <string name="setup_chats_none">記憶されたチャットはまだありません。ここに一覧されることで、連絡先別ルールを作るときに名前を入力する必要がなくなります。</string>
+    <!-- "No chats remembered yet." -->
+    <string name="setup_chats_none">記憶されたチャットはまだありません。</string>
     <!-- "%1$d chat names remembered on this device, so per-contact rules need no typing. Existing
          rules keep working if you clear them." -->
     <plurals name="setup_chats_remembered">
@@ -195,9 +179,8 @@
     <string name="setup_forget_chats_button">記憶したチャットを削除</string>
     <!-- "Forget remembered chats?" -->
     <string name="setup_forget_chats_title">記憶したチャットを削除しますか</string>
-    <!-- "The list the per-contact picker offers is cleared. Rules you have already made keep working,
-         and chats are remembered again as messages arrive." -->
-    <string name="setup_forget_chats_body">連絡先別ルールの選択画面に表示される一覧が消去されます。すでに作成したルールはそのまま動作し、メッセージが届くたびにチャットは再び記憶されます。</string>
+    <!-- "Clears the picker's list, and your rules keep working." -->
+    <string name="setup_forget_chats_body">選択画面の一覧を消去しますが、作成したルールはそのまま動作します。</string>
     <!-- "Forget them" -->
     <string name="setup_forget_chats_confirm">削除する</string>
     <!-- "Keep them" -->
@@ -216,52 +199,33 @@
     <!-- Appearance -->
     <!-- "Appearance" -->
     <string name="setup_appearance_title">外観</string>
-    <!-- "Wallpaper colours" -->
-    <string name="setup_wallpaper_colours">壁紙の色</string>
+    <!-- "Match app colours to wallpaper" -->
+    <string name="setup_wallpaper_colours">アプリの配色を壁紙に合わせる</string>
 
-    <!-- Manual GitHub update check -->
-    <!-- "Updates" -->
-    <string name="setup_updates_title">アップデート</string>
+    <!-- Shared update status -->
     <!-- "Installed %1$s" -->
     <string name="setup_updates_installed">インストール済み %1$s</string>
-    <!-- "Check GitHub for a newer experimental release." -->
-    <string name="setup_updates_body">GitHub で新しい試験版リリースを確認します。</string>
-    <!-- "Check for updates" -->
-    <string name="setup_updates_check">アップデートを確認</string>
-    <!-- "Checking GitHub…" -->
-    <string name="setup_updates_checking">GitHub を確認中…</string>
-    <!-- "Version %1$s is available." -->
-    <string name="setup_updates_available">バージョン %1$s を利用できます。</string>
-    <!-- "View release" -->
-    <string name="setup_updates_view_release">リリースを見る</string>
-    <!-- "Check again" -->
-    <string name="setup_updates_check_again">再確認</string>
     <!-- "You are up to date." -->
     <string name="setup_updates_current">最新版です。</string>
-    <!-- "No published releases were found." -->
-    <string name="setup_updates_none">公開済みのリリースが見つかりません。</string>
-    <!-- "Could not check for updates. Check your connection and try again." -->
-    <string name="setup_updates_failed">アップデートを確認できませんでした。接続を確認して、もう一度お試しください。</string>
 
     <!-- The self test. The channel name is also seen in the system's notification settings. -->
-    <!-- "End-to-end test" -->
-    <string name="setup_test_title">通し動作テスト</string>
-    <!-- "Posts a notification from this app. Add a rule for Beacon first." -->
-    <string name="setup_test_body">このアプリから通知を送信します。先に Beacon のルールを追加してください。</string>
+    <!-- "Test a notification" -->
+    <string name="setup_test_title">通知をテスト</string>
+
     <!-- "Post test notification" -->
     <string name="setup_test_button">テスト通知を送信</string>
     <!-- "Post in 5 seconds" -->
     <string name="setup_test_delay_button">5 秒後に送信</string>
     <!-- "Posting in %1$ds…" -->
     <string name="setup_test_countdown">あと%1$d秒で送信…</string>
-    <!-- "HiLight is off. Turn it on before posting a test notification." -->
-    <string name="setup_test_blocked_hilight_off">HiLight はオフです。テスト通知を送る前にオンにしてください。</string>
+    <!-- "Turn Beacon on first." -->
+    <string name="setup_test_blocked_hilight_off">先に Beacon をオンにしてください。</string>
     <!-- "Self test" -->
     <string name="setup_selftest_channel">セルフテスト</string>
-    <!-- "HiLight self test" -->
-    <string name="setup_selftest_title">HiLight セルフテスト</string>
-    <!-- "If a rule exists for this app, the LEDs just fired" -->
-    <string name="setup_selftest_body">このアプリのルールがあれば、今 LED が点灯しました</string>
+    <!-- "Beacon test" -->
+    <string name="setup_selftest_title">Beacon テスト</string>
+    <!-- "This notification tests your light rules for Beacon." -->
+    <string name="setup_selftest_body">この通知で Beacon のライトのルールをテストします。</string>
 
     <!-- Privacy-safe renderer evidence for stuck-LED reports. -->
     <string name="setup_led_diagnostics_title">LED 診断</string>
@@ -272,11 +236,10 @@
     <string name="setup_led_cleanup_retry">LED クリーンアップを再試行</string>
     <!-- "Cleanup retry in progress…" -->
     <string name="setup_led_cleanup_retry_pending">クリーンアップを再試行中…</string>
-    <!-- "Sends three black-only cleanup passes. It does not flash colors or confirm that the
-         physical LED switched off. Available only while HiLight is off and the renderer is idle." -->
-    <string name="setup_led_cleanup_retry_body">黒のみのクリーンアップを 3 回送信します。色を点滅させることはなく、実際の LED が消灯したことを確認する機能でもありません。HiLight がオフでレンダラーが待機中の場合にのみ使用できます。</string>
-    <!-- "Reconnect Shizuku, restart the ADB helper, or start the root renderer to enable cleanup." -->
-    <string name="setup_led_cleanup_renderer_unavailable">クリーンアップを有効にするには、Shizuku に再接続するか、ADB ヘルパーを再起動するか、root レンダラーを起動してください。</string>
+    <!-- "Turn Beacon off and stop media and charging lights first. Cleanup sends black frames only and cannot confirm the physical LEDs switched off." -->
+    <string name="setup_led_cleanup_retry_body">最初に Beacon をオフにして、メディアと充電のライトを停止してください。消灯処理では黒のフレームのみを送信し、実際に LED が消えたかどうかは確認できません。</string>
+    <!-- "To turn off stuck lights, reconnect Shizuku, restart the ADB helper, or start root." -->
+    <string name="setup_led_cleanup_renderer_unavailable">消えない LED を消灯するには、Shizuku に再接続するか、ADB ヘルパーを再起動するか、root を起動してください。</string>
 
     <!-- Session priority -->
     <!-- "Session priority" -->
@@ -286,28 +249,27 @@
     <!-- "Priority" -->
     <string name="setup_priority_label">優先度</string>
 
-    <string name="setup_root_title">権限付きアクセス</string>
     <string name="setup_root_available">Root 利用可能</string>
     <string name="setup_root_active">Root 動作中</string>
-    <string name="setup_root_available_body">Root を検出しました。HiLight をオンにして、Root 管理アプリからの初回リクエストを許可してください。Shizuku や ADB の設定は不要です。</string>
+    <string name="setup_root_available_body">Beacon をオンにして、root のリクエストを許可してください。</string>
     <string name="setup_root_requesting_body">Root 管理アプリでの許可を待っています。</string>
-    <string name="setup_root_starting_body">Root アクセスで HiLight レンダラーを起動しています。</string>
-    <string name="setup_root_active_body">HiLight は Root を直接使用しています。Shizuku や ADB の設定は不要です。</string>
-    <string name="setup_root_error_body">Root を起動できませんでした。再試行するか、別の設定方法を使用できます。</string>
+    <string name="setup_root_starting_body">Root アクセスで Beacon を接続しています。</string>
+
+    <string name="setup_root_error_body">Root を起動できなかったため、再試行するか別の方法を使ってください。</string>
     <string name="setup_root_retry">Root を再試行</string>
 
-    <string name="setup_root_disconnected_body">root は利用できますが、ライトのレンダラーに接続されていません。root を再試行し、接続できない場合は LED 診断情報をコピーしてください。</string>
+    <string name="setup_root_disconnected_body">root は利用できますが、Beacon が接続されていないため、root を再試行してください。</string>
 
     <!-- Safety limits toggle and confirmation -->
     <string name="setup_safety_limits_title">安全制限</string>
     <string name="setup_safety_limits_toggle">安全制限を無効化</string>
-    <string name="setup_safety_limits_caption">LED の発熱を防ぐため、10 秒以上の連続点灯で段階的に減光し、点灯率を制限します。</string>
+    <string name="setup_safety_limits_caption">初期設定では、10 秒後に明るさを徐々に下げ、10 分間に 5 分間点灯すると LED を休ませます。</string>
     <string name="setup_safety_limits_warn_title">安全制限を無効化しますか？</string>
-    <string name="setup_safety_limits_warn_body">安全制限を無効化すると、10 秒後の減光、50% 点灯率での休止保護、および点灯時間の上限が無効になります。長時間の連続点灯は LED の発熱やバッテリー消費の原因になります。</string>
+    <string name="setup_safety_limits_warn_body">基本スタイルと通知の点灯時間の上限、段階的な減光、自動休止を無効にします。カメラとマイクのルールは引き続き、連続使用が 1 分に達すると点灯を停止します。長時間の連続点灯は LED の発熱やバッテリー消費の原因になります。</string>
     <string name="setup_safety_limits_confirm">無効化</string>
     <string name="setup_safety_limits_dismiss">キャンセル</string>
     <string name="shizuku_error_not_attached">Shizuku が Beacon を受け付けなかったため、アプリを再起動してください。</string>
-    <string name="notification_access_disclosure_body">通知ルールを動作させるには、すべてのアプリの通知へのアクセスが必要です。Beacon は通知元アプリ、タイトル、送信者名またはチャット名、固定チャット ID、メッセージ本文を読み取ります。これらはこの端末上でルールを照合するためだけに使用され、メッセージ本文が保存、ログ記録、収集、共有されることはありません。許可せずに続行できますが、通知ルールとチャット別ルールは動作しません。</string>
+    <string name="notification_access_disclosure_body">許可すると、すべてのアプリの通知にアクセスできるようになります。Beacon はこの端末上で通知元アプリ、タイトル、送信者、チャット ID、メッセージ本文を確認し、ルールを照合して着信を検出します。本文は保存せず、ログや通知インスペクターにも残しません。音楽連動ではこの権限で再生中のメディア情報を読み取り、アルバムアートから色を抽出します。許可せずにほかのライトを使うこともできます。</string>
     <string name="notification_access_disclosure_cancel">今はしない</string>
     <string name="notification_access_disclosure_continue">Android の設定へ進む</string>
     <string name="notification_access_disclosure_title">Beacon に通知の読み取りを許可しますか</string>

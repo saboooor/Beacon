@@ -8,12 +8,13 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 /** Every English string has a Japanese one with the same placeholders. */
 class FullTestStringsParityTest {
-    private val res = listOf(File("src/main/res"), File("app/src/main/res")).first { it.isDirectory }
+    private val src = listOf(File("src"), File("app/src")).first { File(it, "main/res").isDirectory }
     private val placeholder = Regex("%(\\d+\\$)?[-#+ 0,(]*\\d*(\\.\\d+)?[sdfxXc%]")
 
-    private fun load(dir: String): Map<String, List<String>> {
+    private fun load(dir: String, sourceSet: String = "main"): Map<String, List<String>> {
         val out = mutableMapOf<String, List<String>>()
-        File(res, dir).listFiles { f -> f.name.startsWith("strings") && f.name.endsWith(".xml") }!!.forEach { f ->
+        val resources = File(src, "$sourceSet/res/$dir")
+        resources.listFiles { f -> f.name.startsWith("strings") && f.name.endsWith(".xml") }!!.forEach { f ->
             val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(f)
             val strings = doc.getElementsByTagName("string")
             for (i in 0 until strings.length) {
@@ -35,7 +36,19 @@ class FullTestStringsParityTest {
 
     @Test
     fun `japanese covers every english string with matching placeholders`() {
-        val en = load("values"); val ja = load("values-ja")
+        checkParity("main")
+    }
+
+    @Test
+    fun `distribution strings have matching japanese translations and placeholders`() {
+        checkParity("github")
+        checkParity("play")
+    }
+
+    private fun checkParity(sourceSet: String) {
+        val en = load("values", sourceSet)
+        val ja = load("values-ja", sourceSet)
+        assertTrue("empty resources in $sourceSet", en.isNotEmpty())
         val missing = en.keys - ja.keys
         assertTrue("missing in values-ja: $missing", missing.isEmpty())
         val extra = ja.keys - en.keys

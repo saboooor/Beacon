@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="setup_updates_title">Updates</string>
+    <string name="setup_updates_check">Check for updates</string>
+    <string name="setup_updates_checking">Checking GitHub…</string>
+    <string name="setup_updates_available">Version %1$s is available.</string>
+    <string name="setup_updates_view_release">View release</string>
+    <string name="setup_updates_check_again">Check again</string>
+    <string name="setup_updates_none">No published releases were found.</string>
+    <string name="setup_updates_failed">Couldn\'t check for updates.</string>
+</resources>

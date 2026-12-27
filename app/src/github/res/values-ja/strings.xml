@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- "Updates" -->
+    <string name="setup_updates_title">アップデート</string>
+    <!-- "Check for updates" -->
+    <string name="setup_updates_check">アップデートを確認</string>
+    <!-- "Checking GitHub…" -->
+    <string name="setup_updates_checking">GitHub を確認中…</string>
+    <!-- "Version %1$s is available." -->
+    <string name="setup_updates_available">バージョン %1$s を利用できます。</string>
+    <!-- "View release" -->
+    <string name="setup_updates_view_release">リリースを見る</string>
+    <!-- "Check again" -->
+    <string name="setup_updates_check_again">再確認</string>
+    <!-- "No published releases were found." -->
+    <string name="setup_updates_none">公開済みのリリースが見つかりません。</string>
+    <!-- "Couldn't check for updates." -->
+    <string name="setup_updates_failed">アップデートを確認できませんでした。</string>
+</resources>

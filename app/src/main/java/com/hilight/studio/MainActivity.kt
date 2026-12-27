@@ -66,6 +66,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -423,10 +425,13 @@ private fun App(store: Store, setupRequests: Int) {
                         }
                     }
                     Spacer(Modifier.width(8.dp))
+                    val switchLabel = stringResource(R.string.main_switch)
                     Switch(
                         checked = enabled,
                         onCheckedChange = { store.setEnabled(it) },
-                        modifier = Modifier.padding(end = 12.dp),
+                        modifier = Modifier
+                            .padding(end = 12.dp)
+                            .semantics { contentDescription = switchLabel },
                     )
                 },
                 scrollBehavior = scrollBehavior,

@@ -13,11 +13,8 @@
 -->
 <resources>
 
-    <!-- The card that chooses the pattern -->
-    <!-- "Always-on style" -->
-    <string name="style_always_on_style">常時点灯スタイル</string>
-    <!-- "Control is off — turn it on in Live to see this on the hardware." — Live is the tab name -->
-    <string name="style_control_off_warning">制御はオフです。実機で確認するには、ライブタブでオンにしてください。</string>
+    <!-- "Beacon is off." -->
+    <string name="style_control_off_warning">Beacon はオフです。</string>
 
     <!-- Random colours -->
     <!-- "Change every" — slider label, read together with the badge beside it -->
@@ -30,23 +27,19 @@
     <string name="style_saturation">彩度</string>
 
     <!-- Rainbow -->
-    <!-- "Spread across the array" -->
-    <string name="style_rainbow_spread">LED アレイ全体に広げる</string>
-    <!-- "Off puts every LED on the same hue and cycles them together." -->
-    <string name="style_rainbow_spread_off">オフにすると、すべての LED が同じ色相になり、まとめて移り変わります。</string>
+    <!-- "Spread across the lights" -->
+    <string name="style_rainbow_spread">LED 全体に広げる</string>
 
     <!-- Per-LED colours. %1$d is an LED's position in the array, counted from the flash. -->
     <!-- "Per-LED colours" -->
     <string name="style_per_led_colours">LED ごとの色</string>
-    <!-- "LED 1 sits closest to the flash. Tap one, then pick its colour." -->
-    <string name="style_per_led_hint">LED 1 がフラッシュに最も近い位置です。1 つをタップして色を選んでください。</string>
+    <!-- "LED 1 is next to the flash." -->
+    <string name="style_per_led_hint">LED 1 はフラッシュの隣です。</string>
     <!-- "LED %1$d" — both halves stay as they are, so this is the source string -->
     <string name="style_led_number">LED %1$d</string>
-    <!-- "Rotate around array" -->
-    <string name="style_rotate_around_array">LED アレイを回転</string>
+
     <string name="style_rotate_fade">色の間をフェード</string>
-    <!-- "off" — the rotate slider's badge when rotation is turned right down -->
-    <string name="style_rotate_off">オフ</string>
+
     <!-- "Wallpaper" — one of three equal-width buttons, so the two-character native word -->
     <string name="style_wallpaper">壁紙</string>
 
@@ -56,24 +49,17 @@
     <!-- "End" -->
     <string name="style_gradient_end">終了色</string>
 
-    <!-- "The array stays dark until an app rule fires." -->
-    <string name="style_off_body">アプリ別ルールが発動するまで、LED アレイは消灯したままです。</string>
-
-    <!-- Heading of the colour picker for the patterns that take a single colour -->
-    <!-- "Colour" -->
-    <string name="style_colour">色</string>
+    <!-- "The lights stay off until an app rule fires." -->
+    <string name="style_off_body">アプリ別ルールが発動するまで、LED は消灯したままです。</string>
 
     <!-- Timing -->
     <!-- "Timing" -->
     <string name="style_timing">タイミング</string>
     <!-- "Time per cycle" -->
     <string name="style_time_per_cycle">1 周期の時間</string>
-    <!-- "Shorter is faster." -->
-    <string name="style_shorter_is_faster">短いほど速くなります。</string>
+
     <!-- "Brightness" -->
     <string name="style_brightness">明るさ</string>
-    <!-- "The LEDs have no brightness channel, so this scales the RGB values." -->
-    <string name="style_brightness_note">LED に明るさのチャンネルはないため、RGB の値を比例して調整します。</string>
 
     <!-- Slider badges that read as a percentage. The sign is doubled to survive the formatter. -->
     <!-- "%1$d%%" -->
@@ -117,15 +103,14 @@
     <string name="media_card_caption">再生中の楽曲のアートワークから色を抽出し、HiLightリングを照らします。</string>
     <string name="media_playing">再生中</string>
     <string name="media_paused">一時停止</string>
-    <string name="media_apply_to_style">スタイルに適用</string>
-    <string name="media_applied_toast">メディアの色をスタイルに適用しました</string>
+
     <string name="media_sync_toggle">再生中に表示</string>
-    <string name="media_sync_hint">メディア再生中にアルバムアートの色をHiLightアレイに自動表示します。</string>
+    <string name="media_sync_hint">メインスイッチがオフでも、再生中はアルバムアートの色で点灯します。</string>
     <string name="media_no_playback">現在メディアは再生されていません。音楽アプリ（Spotify、YouTube Musicなど）で再生すると色が表示されます。</string>
     <string name="media_test_sample">サンプル音楽でテスト</string>
     <string name="media_exit_sample">サンプルを終了</string>
     <string name="media_sample_badge">サンプル</string>
-    <string name="style_media_button">メディア</string>
+
     <string name="style_use_media_colors">メディアの色を使用</string>
     <string name="media_colors_optimized">LED向け最適化済み</string>
     <string name="media_colors_original">元のアートワークの色</string>
