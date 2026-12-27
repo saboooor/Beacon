@@ -292,21 +292,21 @@ fun PrivacyRuleEditorDialog(
                     }
                 }
 
-                if (!safetyGuardsDisabled) {
-                    GatedDurationSlider(
-                        label = stringResource(R.string.privacy_light_time),
-                        valueMs = edited.lightMs,
-                        minMs = PrivacyRule.MIN_PHASE_MS,
-                        safeMaxMs = Limits.WARN_ABOVE_MS,
-                        extendedMaxMs = PrivacyRule.MAX_PHASE_MS,
-                        unlockLabel = stringResource(R.string.privacy_allow_long_light),
-                        warnFirst = stringResource(R.string.privacy_long_warn_first_title) to
-                            stringResource(R.string.privacy_long_warn_first_body),
-                        warnSecond = stringResource(R.string.privacy_long_warn_second_title) to
-                            stringResource(R.string.privacy_long_warn_second_body),
-                        onChange = { edited = edited.copy(lightMs = it) },
-                    )
-                }
+                GatedDurationSlider(
+                    label = stringResource(R.string.privacy_light_time),
+                    valueMs = edited.lightMs,
+                    minMs = PrivacyRule.MIN_PHASE_MS,
+                    // The privacy scheduler always alternates these phases, even with
+                    // the renderer’s general safety limits disabled.
+                    safeMaxMs = if (safetyGuardsDisabled) PrivacyRule.MAX_PHASE_MS else Limits.WARN_ABOVE_MS,
+                    extendedMaxMs = PrivacyRule.MAX_PHASE_MS,
+                    unlockLabel = stringResource(R.string.privacy_allow_long_light),
+                    warnFirst = stringResource(R.string.privacy_long_warn_first_title) to
+                        stringResource(R.string.privacy_long_warn_first_body),
+                    warnSecond = stringResource(R.string.privacy_long_warn_second_title) to
+                        stringResource(R.string.privacy_long_warn_second_body),
+                    onChange = { edited = edited.copy(lightMs = it) },
+                )
 
                 PixelSlider(
                     label = stringResource(R.string.privacy_cooldown),
