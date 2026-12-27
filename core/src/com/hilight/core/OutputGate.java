@@ -41,6 +41,22 @@ final class OutputGate {
     }
 
     /**
+     * Moves a running alert's end to {@code durationMs} after now without restarting it, so an
+     * animation that is renewed while it plays (an incoming call) keeps its phase. An alert that
+     * has already expired, even if no frame has observed it yet, starts again instead.
+     *
+     * @return true when the alert restarted, so the caller must reset the animation too
+     */
+    boolean renewAlert(long elapsedRealtime, long durationMs) {
+        if (!alertHeld || elapsedRealtime >= alertEnd) {
+            startAlert(elapsedRealtime, durationMs);
+            return true;
+        }
+        alertEnd = durationMs <= 0 ? Long.MAX_VALUE : deadlineAfter(elapsedRealtime, durationMs);
+        return false;
+    }
+
+    /**
      * Drops the alert layer.
      *
      * The alert had the LEDs lit, so the blank latch no longer describes the hardware. Clearing it
@@ -58,6 +74,14 @@ final class OutputGate {
     void armAmbient(long elapsedRealtime, long timeoutMs) {
         ambientDeadline = timeoutMs <= 0 ? Long.MAX_VALUE : deadlineAfter(elapsedRealtime, timeoutMs);
         blanked = false;
+    }
+
+    /**
+     * Ends the auto-off window now, because the app ended it (review 4 #3). Only a new start can
+     * open another. The blank latch is left as it is, so a lit array still gets its blank frame.
+     */
+    void cancelAmbient() {
+        ambientDeadline = 0;
     }
 
     /**
@@ -102,6 +126,16 @@ final class OutputGate {
             return Layer.BLANK;
         }
         return Layer.AMBIENT;
+    }
+
+    /**
+     * How long until {@link #next} can return a different layer with no new input: the alert's
+     * end, else the ambient window's end. {@link Long#MAX_VALUE} when only a new state can.
+     */
+    long msUntilNextChange(long elapsedRealtime) {
+        if (alertHeld && elapsedRealtime < alertEnd) return alertEnd - elapsedRealtime;
+        if (elapsedRealtime < ambientDeadline) return ambientDeadline - elapsedRealtime;
+        return Long.MAX_VALUE;
     }
 
     private static long deadlineAfter(long elapsedRealtime, long durationMs) {
