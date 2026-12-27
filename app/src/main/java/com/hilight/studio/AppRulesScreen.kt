@@ -292,7 +292,13 @@ fun AppRulesScreen(store: Store) {
             importedRules = null
             backupMessage = runCatching {
                 val result = store.importRules(imported)
-                resources.getString(R.string.rules_import_done, result.added, result.skipped)
+                val done = resources.getString(R.string.rules_import_done, result.added, result.skipped)
+                if (result.conflicts.isEmpty()) done else done + "\n\n" + resources.getQuantityString(
+                    R.plurals.rules_import_conflicts,
+                    result.conflicts.size,
+                    result.conflicts.size,
+                    result.conflicts.joinToString(", ") { it.conversationName ?: it.label.ifBlank { it.pkg } },
+                )
             }.getOrElse { resources.getString(R.string.rules_backup_failed) }
         }) { Text(stringResource(R.string.rules_import)) } },
         dismissButton = { TextButton(onClick = { importedRules = null }) { Text(stringResource(R.string.common_cancel)) } },

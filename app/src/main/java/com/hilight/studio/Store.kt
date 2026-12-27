@@ -1278,15 +1278,14 @@ class Store private constructor(private val app: Context) {
         put("presets", JSONArray().also { a -> _presets.value.forEach { a.put(it.toJson()) } })
     }.toString(2)
 
-    /** Validate every look first, then merge by name. Invalid documents leave saved presets intact. */
+    /** Validate the complete backup, then keep both looks on a name conflict. */
     fun importPresets(raw: String): Int? = runCatching {
         val incoming = decodePresetBackup(raw)
-        val byName = _presets.value.associateBy { it.name }.toMutableMap()
-        incoming.forEach { byName[it.name] = it }
-        val merged = byName.values.sortedBy { it.name.lowercase() }
+        val merged = mergePresets(_presets.value, incoming).sortedBy { it.name.lowercase() }
+        val added = merged.size - _presets.value.size
         persistPresets(merged)
         _presets.value = merged
-        incoming.size
+        added
     }.getOrNull()
 
     private fun persistPresets(presets: List<Preset> = _presets.value) {

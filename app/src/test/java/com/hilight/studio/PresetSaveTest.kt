@@ -8,13 +8,13 @@ class PresetSaveTest {
 
     @Test fun blankNamesSkipNumbersStillInUseAfterDeletion() {
         val saved = listOf(preset("Preset 2"))
-        assertEquals(PresetSaveTarget("Preset 3", false), presetSaveTarget("  ", saved) { "Preset $it" })
+        assertEquals(PresetSaveTarget("Preset 1", false), presetSaveTarget("  ", saved) { "Preset $it" })
         assertEquals(PresetSaveTarget("Preset 1", false), presetSaveTarget("", emptyList()) { "Preset $it" })
     }
 
     @Test fun localizedNamesCanSkipSeveralOccupiedSlots() {
-        val saved = listOf(preset("プリセット 3"), preset("プリセット 4"))
-        assertEquals(PresetSaveTarget("プリセット 5", false), presetSaveTarget("", saved) { "プリセット $it" })
+        val saved = listOf(preset("プリセット 1"), preset("プリセット 2"))
+        assertEquals(PresetSaveTarget("プリセット 3", false), presetSaveTarget("", saved) { "プリセット $it" })
     }
 
     @Test fun anUnnumberedTranslationCannotSilentlyOverwriteAPreset() {

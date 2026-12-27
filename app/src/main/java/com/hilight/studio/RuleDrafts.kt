@@ -49,4 +49,4 @@ internal fun matchesRuleKeyword(rule: AppRule, info: MessageInfo): Boolean = rul
 internal fun AppRule.withStableIdentity(): AppRule = copy(stableId = id)
 
 internal fun resolveNotificationRule(rules: List<AppRule>, info: MessageInfo): AppRule? =
-    ConversationMatch.resolve(rules.filter { matchesRuleKeyword(it, info) }.sortedBy { it.keyword.isBlank() }, info)
+    ConversationMatch.resolve(rules, info)

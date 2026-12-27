@@ -369,15 +369,10 @@ internal fun presetSaveTarget(
     val typed = input.trim()
     if (typed.isNotEmpty()) return PresetSaveTarget(typed, presets.any { it.name == typed })
 
-    // Deleting a preset can leave the next numbered name occupied.
     val used = presets.mapTo(mutableSetOf()) { it.name }
-    val first = presets.size + 1
-    for (index in first..(first + used.size)) {
-        val candidate = defaultName(index)
-        if (candidate !in used) return PresetSaveTarget(candidate, replaces = false)
-    }
-    // A translation without the number still needs explicit confirmation.
-    return PresetSaveTarget(defaultName(first), replaces = true)
+    val name = nextFreePresetName(used, defaultName)
+    // A translation without a number may still require explicit confirmation.
+    return PresetSaveTarget(name, replaces = name in used)
 }
 
 /** Saved looks: apply with a tap, save the current one, and move them between devices as JSON. */
