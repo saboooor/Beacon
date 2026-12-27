@@ -12,7 +12,7 @@ internal class PersistentNotifications {
         if (takeTurn) index = alerts.keys.indexOf(alert.notifKey)
     }
 
-    fun remove(key: String) = removeMatching { it.notifKey == key }
+    fun remove(key: String) = key in alerts && removeMatching { it.notifKey == key }
 
     fun dismissUnlocked() = removeMatching { it.rule.stopWhenUnlocked }
 

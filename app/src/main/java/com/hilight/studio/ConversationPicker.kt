@@ -123,13 +123,23 @@ object MessagingApps {
  */
 fun knownConversation(rule: AppRule, known: List<ConversationRef>): ConversationRef? {
     if (!rule.isConversationRule) return null
-    val byKey = rule.conversationKey?.takeIf { it.isNotBlank() }?.let { key ->
-        known.firstOrNull { it.pkg == rule.pkg && it.key == key }
+    val ruleKey = rule.conversationKey?.takeIf { it.isNotBlank() }
+    if (ruleKey != null) known.firstOrNull { it.pkg == rule.pkg && it.key == ruleKey }?.let { return it }
+    return known.firstOrNull {
+        it.pkg == rule.pkg && sameChatByName(ruleKey, rule.conversationName, it.key, it.name)
     }
-    if (byKey != null) return byKey
-    val want = ConversationMatch.normalise(rule.conversationName)
-    if (want.isEmpty()) return null
-    return known.firstOrNull { it.pkg == rule.pkg && ConversationMatch.normalise(it.name) == want }
+}
+
+/**
+ * The name step of the key-first ladder shared by [knownConversation] and [existingRuleForChat]
+ * (finding 12): names may decide only when at least one side has no key. Two different keys are two
+ * different chats, so a same-name chat can't lend its group label or open the wrong rule.
+ * Keyless legacy chats still match by name.
+ */
+internal fun sameChatByName(aKey: String?, aName: String?, bKey: String?, bName: String?): Boolean {
+    if (!aKey.isNullOrBlank() && !bKey.isNullOrBlank()) return false
+    val want = ConversationMatch.normalise(aName)
+    return want.isNotEmpty() && want == ConversationMatch.normalise(bName)
 }
 
 /**

@@ -155,6 +155,8 @@ private fun App(store: Store, startInSetup: Boolean = false) {
     // saved, so a rotation or a recreated activity does not drop the user back on Live
     var tabIndex by rememberSaveable { mutableIntStateOf(if (startInSetup) Tab.SETUP.ordinal else 0) }
     val tab = Tab.entries[tabIndex.coerceIn(0, Tab.entries.lastIndex)]
+    val ruleRequest by store.ruleRequest.collectAsStateWithLifecycle()
+    LaunchedEffect(ruleRequest) { if (ruleRequest != null) tabIndex = Tab.APPS.ordinal }
     val status by store.status.collectAsStateWithLifecycle()
     val active by store.activeTransport.collectAsStateWithLifecycle()
     val enabled by store.enabled.collectAsStateWithLifecycle()

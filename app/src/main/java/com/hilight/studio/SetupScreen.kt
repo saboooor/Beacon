@@ -4,7 +4,6 @@ import com.hilight.core.StopRequest
 import android.app.NotificationManager
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -648,13 +647,4 @@ private fun pickTime(ctx: Context, currentMinutes: Int, onPicked: (Int) -> Unit)
         currentMinutes % 60,
         android.text.format.DateFormat.is24HourFormat(ctx),
     ).show()
-}
-
-/** Ask about this service specifically. Another app or listener can contain our package name. */
-internal fun hasNotificationAccess(ctx: Context): Boolean = try {
-    val listener = ComponentName(ctx, NotificationTrigger::class.java)
-    ctx.getSystemService(NotificationManager::class.java)
-        ?.isNotificationListenerAccessGranted(listener) == true
-} catch (_: SecurityException) {
-    false
 }

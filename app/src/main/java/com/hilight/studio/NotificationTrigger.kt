@@ -18,16 +18,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
 
 /** Keep just the identity needed to recheck a delayed icon lookup, without the message body. */
 internal class PendingIconAlert(post: MessageInfo, private val savedRule: AppRule) {
     val pkg = post.pkg
     private val key = post.notifKey
     private val shortcut = post.shortcutId
-    private val stamp = ConversationMatch.stampOf(post)
+    private val seen = ConversationMatch.seenPostOf(post)
 
     fun accepts(current: MessageInfo, winner: AppRule?): Boolean {
-        if (current.pkg != pkg || current.notifKey != key || ConversationMatch.stampOf(current) != stamp) return false
+        if (current.pkg != pkg || current.notifKey != key || ConversationMatch.seenPostOf(current) != seen) return false
         if (!shortcut.isNullOrBlank() && !current.shortcutId.isNullOrBlank() && shortcut != current.shortcutId) return false
         if (current.isGroupSummary || current.isOngoing || winner == null) return false
         if (winner == savedRule) return true
@@ -39,7 +40,7 @@ internal class PendingIconAlert(post: MessageInfo, private val savedRule: AppRul
 }
 
 /**
- * Turns notifications from chosen apps into HiLight alerts.
+ * Turns notifications from chosen apps into Beacon alerts.
  *
  * Everything a rule could match on is pulled out of the notification once, by [NotificationPeek], and
  * then handed to [Store]: the chat is remembered so the rule picker can offer it later, the peek is
@@ -87,11 +88,12 @@ class NotificationTrigger : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         // Android reconnects an approved notification listener after boot. Touching Store here
-        // restores persisted While open rules without requiring the user to open HLight Studiio or
+        // restores persisted While open rules without requiring the user to open Beacon or
         // wait for an unrelated notification first.
         store.syncForegroundWatcher()
         store.mediaTracker.startListening()
         connected = true
+        seedHandled()
         store.deviceSignals.onInterruptionFilterChanged(currentInterruptionFilter)
         if (store.enabled.value && locked()) seedReminders()
         observationScope?.cancel()
@@ -120,14 +122,21 @@ class NotificationTrigger : NotificationListenerService() {
      * every re-post arrives here as a fresh callback. Without this the same sentence flashes the array
      * several times over.
      *
-     * Access-ordered and self-trimming, so when it fills the entries it drops are the chats that have
-     * been quiet the longest. Keys for notifications the user dismisses are removed in
-     * [onNotificationRemoved]; the bound is there for the ones that went away while the listener was
-     * not bound to see it.
+     * Keys for notifications the user dismisses are removed in [onNotificationRemoved]; [trimHandled]
+     * is there for the ones that went away without the listener seeing it. Access-ordered, so what it
+     * drops first are the chats that have been quiet the longest.
      */
-    private val handled = object : LinkedHashMap<String, Long>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>): Boolean =
-            size > MAX_TRACKED
+    private val handled = LinkedHashMap<String, ConversationMatch.SeenPost>(64, 0.75f, true)
+
+    /**
+     * Past [MAX_TRACKED] entries, forgets notifications that are no longer shown. One still in the
+     * shade is kept however many came after it, or its next update would flash again.
+     */
+    private fun trimHandled(justPosted: String) {
+        if (handled.size <= MAX_TRACKED) return
+        val shown = runCatching { activeNotifications?.mapTo(HashSet()) { it.key } }.getOrNull()
+        if (shown != null) handled.keys.retainAll { it == justPosted || it in shown }
+        else handled.keys.iterator().run { next(); remove() }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -148,34 +157,56 @@ class NotificationTrigger : NotificationListenerService() {
         updateIncomingCall(sbn)
         if (store.deviceSignals.settings.value.callsEnabled && incoming(sbn)) return
         val info = readMessage(sbn)
-        store.notePeek(info)
+        // Music, a timer or a call service repeats its ongoing notification many times a minute and
+        // never lights, so it stays out of the inspector: there it pushed the real arrivals off the list.
+        val peek = if (info.isOngoing) 0L else store.notePeek(info)
+        fun decided(verdict: PeekVerdict, rule: AppRule? = null) =
+            store.notePeekOutcome(peek, PeekOutcome(verdict, rule?.let { RuleKind.of(it) }))
         store.noteConversation(info)
 
-        if (info.isGroupSummary) return                 // the app's own "3 new messages" wrapper
-        if (info.isOngoing) return                      // media/progress notifications repeat a lot
-        if (!isNewMessage(info)) {
+        // The app's own "3 new messages" wrapper, and media/progress notifications that repeat a lot.
+        if (info.isGroupSummary || info.isOngoing) {
+            store.dismissNotificationAlert(info.notifKey)
+            if (info.isGroupSummary) decided(PeekVerdict.GROUP_SUMMARY)
+            reminders.remove(sbn.key)
+            return
+        }
+        val matched = store.ruleForMessage(info)
+        // A messenger can reuse a key for a different conversation, or remove a matching phrase.
+        // Do not leave the old persistent turn running for a post it no longer represents.
+        if (matched?.stayUntilDismissed != true) {
+            store.dismissNotificationAlert(info.notifKey)
+        }
+        if (!isNewMessage(info, matched)) {
+            decided(PeekVerdict.UPDATE)
+            updateReminder(sbn, matched)
             // The stamps go in the line because they are the only way to tell a genuine duplicate
             // (identical stamp) from a message that arrived carrying an older one — a resend, or a
             // sender whose clock runs behind, both of which look like a re-post from here.
             Log.i(
                 TAG,
-                "re-post from ${info.pkg}: stamp=${ConversationMatch.stampOf(info)} " +
-                    "not newer than ${lastStampFor(info.notifKey)}",
+                if (info.isOnlyAlertOnce) "update from ${info.pkg} marked only-alert-once; skipped"
+                else "re-post from ${info.pkg}: stamp=${ConversationMatch.stampOf(info)} " +
+                    "not newer than ${lastStampFor(info.notifKey)}, or nothing new in it",
             )
             return
         }
 
-        val rule = store.ruleForMessage(info) ?: return
-        if (rule.keyword.isNotBlank() && !matchesKeyword(info, rule.keyword)) {
+        val rule = matched ?: run {
+            runCatching { missOutcome(store.rules.value, info)?.let { store.notePeekOutcome(peek, it) } }
+            reminders.remove(sbn.key)
             return
         }
         if (rule.stopWhenUnlocked && !locked()) {
+            decided(PeekVerdict.UNLOCKED, rule)
+            reminders.remove(sbn.key)
+            store.dismissNotificationAlert(info.notifKey)
             Log.i(TAG, "matched ${info.pkg} but suppressed because phone is unlocked")
             store.noteRuleFired(rule, info)
             return
         }
 
-        if (rule.repeatWhilePending && store.enabled.value && locked()) {
+        if (rule.repeatWhilePending && !rule.stayUntilDismissed && store.enabled.value && locked()) {
             reminders.posted(sbn.key, rule.id, sbn.postTime, SystemClock.elapsedRealtime(), rule.safeRepeatIntervalMs)
             scheduleTick()
         } else reminders.remove(sbn.key)
@@ -187,16 +218,19 @@ class NotificationTrigger : NotificationListenerService() {
         // inside fireAlert record the match for the same reason.
         if (rule.onlyWhenScreenOff && screenOn()) {
             Log.i(TAG, "matched ${info.pkg} but the rule only flashes with the screen off")
+            decided(PeekVerdict.SCREEN_ON, rule)
             store.noteRuleFired(rule, info)
             return
         }
         if (rule.onlyWhenFaceDown && !store.isFaceDownNow()) {
             Log.i(TAG, "matched ${info.pkg} but the rule only flashes while face down")
+            decided(PeekVerdict.NOT_FACE_DOWN, rule)
             store.noteRuleFired(rule, info)
             return
         }
         if (store.respectDnd.value && inDoNotDisturb()) {
             Log.i(TAG, "matched ${info.pkg} but suppressed by Do Not Disturb")
+            decided(PeekVerdict.DO_NOT_DISTURB, rule)
             store.noteRuleFired(rule, info)
             return
         }
@@ -209,8 +243,7 @@ class NotificationTrigger : NotificationListenerService() {
             ?: if (rule.isCatchAll) MatchStrength.CATCH_ALL else MatchStrength.APP
         val scope = if (rule.isConversationRule) "chat" else "app"
         Log.i(TAG, "alert for ${info.pkg} rule=$scope match=$how pattern=${rule.pattern.key}")
-        val notifKey = info.notifKey.ifEmpty { sbn.key }
-        fireRule(rule, info, sbn.key, "notification:${sbn.key}", notifKey = notifKey)
+        fireRule(rule, info, sbn.key, "notification:${sbn.key}", peek = peek)
         store.noteRuleFired(rule, info)
     }
 
@@ -237,17 +270,12 @@ class NotificationTrigger : NotificationListenerService() {
         }.onFailure { Log.w(TAG, "could not handle removal", it) }
     }
 
-    /**
-     * Everything the de-duplication map holds describes notifications that were on screen while this
-     * listener was bound. After a rebind the shade has moved on without us, so the old stamps can only
-     * be misleading.
-     */
+    /** What was handled is kept: [seedHandled] compares it with the shade on the next connection. */
     override fun onListenerDisconnected() {
-        store.mediaTracker.stopListening()
-        synchronized(handled) { handled.clear() }
-        store.clearActiveNotifications()
-        reminders.clear()
         connected = false
+        store.mediaTracker.stopListening()
+        store.clearActiveNotifications()
+        if (!hasNotificationAccess(this)) store.forgetPeeks()
         observationScope?.cancel()
         observationScope = null
         clearSignals()
@@ -270,6 +298,43 @@ class NotificationTrigger : NotificationListenerService() {
         return NotificationPeek.read(sbn).copy(isSilent = silent)
     }
 
+    /** An update that does not flash can still match another rule, whose reminder times then count. */
+    private fun updateReminder(sbn: StatusBarNotification, winner: AppRule?) {
+        val waiting = reminders[sbn.key] ?: return
+        when {
+            winner == null || !winner.repeatWhilePending || winner.stayUntilDismissed -> reminders.remove(sbn.key)
+            winner.id != waiting.ruleId -> reminders.posted(
+                sbn.key, winner.id, sbn.postTime, SystemClock.elapsedRealtime(), winner.safeRepeatIntervalMs,
+            )
+            else -> return
+        }
+        scheduleTick()
+    }
+
+    /**
+     * Brings [handled] in line with the shade after a (re)connection, without flashing anything. A
+     * notification already shown is not news when its app posts it again; one that went away meanwhile
+     * is forgotten. One posted moments ago may still be on its way here, so it keeps its old entry.
+     */
+    private fun seedHandled() {
+        val active = runCatching { activeNotifications?.toList() }.getOrNull()
+        synchronized(handled) {
+            if (active == null) {
+                handled.clear()
+                return
+            }
+            handled.keys.retainAll(active.mapTo(HashSet()) { it.key })
+            val now = System.currentTimeMillis()
+            for (sbn in active) runCatching {
+                if (isOwnStatusNotification(sbn) || now - sbn.postTime in 0 until JUST_POSTED_MS) return@runCatching
+                val info = readMessage(sbn)
+                if (info.notifKey.isEmpty() || info.isGroupSummary || info.isOngoing) return@runCatching
+                handled[info.notifKey] =
+                    ConversationMatch.alreadyShown(info, handled[info.notifKey], store.ruleForMessage(info))
+            }
+        }
+    }
+
     private fun seedReminders() {
         val active = runCatching { activeNotifications?.sortedBy { it.postTime } }.getOrNull() ?: return
         for (sbn in active) {
@@ -278,8 +343,7 @@ class NotificationTrigger : NotificationListenerService() {
                 val info = readMessage(sbn)
                 if (!info.isOngoing && !info.isGroupSummary) {
                     val rule = store.ruleForMessage(info)
-                    if (rule != null && rule.repeatWhilePending &&
-                        (rule.keyword.isBlank() || matchesKeyword(info, rule.keyword))) {
+                    if (rule != null && rule.repeatWhilePending && !rule.stayUntilDismissed) {
                         reminders.posted(sbn.key, rule.id, sbn.postTime, SystemClock.elapsedRealtime(), rule.safeRepeatIntervalMs)
                     }
                 }
@@ -347,7 +411,7 @@ class NotificationTrigger : NotificationListenerService() {
         if (signalOwner != owner) signalOwner?.let(store::cancelOwnedAlert)
         signalOwner = owner
         if (owner != null) {
-            store.showDeviceSignal(owner, Ambient(pattern = Pattern.PULSE, color = settings.callColor, speedMs = 1000), 2500)
+            store.showDeviceSignal(owner, callSignalLook(settings), DeviceSignals.CALL_DURATION_MS)
         }
 
         if (!locked()) {
@@ -360,8 +424,7 @@ class NotificationTrigger : NotificationListenerService() {
             val sbn = byKey[next.key]
             val info = sbn?.let { runCatching { readMessage(it) }.getOrNull() }
             val rule = info?.let(store::ruleForMessage)
-            if (rule == null || !rule.repeatWhilePending ||
-                (rule.keyword.isNotBlank() && !matchesKeyword(info, rule.keyword))) {
+            if (rule == null || !rule.repeatWhilePending || rule.stayUntilDismissed) {
                 reminders.remove(next.key)
                 store.cancelOwnedAlert("reminder:${next.key}")
             } else if (SystemClock.elapsedRealtime() >= next.dueAtMs && !store.hasActiveAlert()) {
@@ -376,32 +439,40 @@ class NotificationTrigger : NotificationListenerService() {
         scheduleTick()
     }
 
+    /** Counts alerts handed over, so one that waited for its colour can tell a newer one came. */
+    private val alertTurn = AtomicLong()
+
+    /** [peek]: the inspector's entry for the arrival this alert answers; a reminder has none. */
     private fun fireRule(
         rule: AppRule,
         post: MessageInfo,
         notificationKey: String,
         owner: String,
         savedRule: AppRule = rule,
-        notifKey: String = notificationKey,
+        peek: Long = 0L,
     ) {
+        val turn = alertTurn.incrementAndGet()
+        val key = post.notifKey.ifEmpty { notificationKey }
         if (!rule.useAppColor || rule.randomColor) {
-            store.fireAlert(rule, notifKey = notifKey, owner = owner)
+            store.fireAlert(rule, notifKey = key, owner = owner, peek = peek)
             return
         }
         val pending = PendingIconAlert(post, savedRule)
         observationScope?.launch {
-            val color = AppColor.colorFor(this@NotificationTrigger, pending.pkg) ?: rule.color
-            if (owner.startsWith("reminder:")) {
-                // A preview or a newer alert can take the slot while the icon is loading.
-                if (!locked() || store.hasActiveAlert() || reminders.latest()?.key != notificationKey) return@launch
-            }
-            // An app can replace a post under the same key during icon sampling. Read only
-            // that notification and verify both its message stamp and the winning rule.
-            val current = runCatching {
-                getActiveNotifications(arrayOf(notificationKey))?.singleOrNull()?.let(::readMessage)
-            }.getOrNull() ?: return@launch
-            if (!pending.accepts(current, store.ruleForMessage(current))) return@launch
-            store.fireAlert(rule.copy(color = color), notifKey = notifKey, owner = owner)
+            fun gone() = store.notePeekOutcome(peek, PeekOutcome(PeekVerdict.GONE, RuleKind.of(savedRule)))
+            val coloured = AppColor.applyTo(rule, this@NotificationTrigger, pending.pkg)
+            val newest = alertTurn.get() == turn
+            // A slow lookup may join rotation. It must never displace the newest alert.
+            if (!newest && !rule.stayUntilDismissed) return@launch gone()
+            if (owner.startsWith("reminder:") &&
+                (!locked() || store.hasActiveAlert() || reminders.latest()?.key != notificationKey)
+            ) return@launch
+            // Only query this post. A failed query gives no evidence that it was dismissed.
+            val active = runCatching { getActiveNotifications(arrayOf(notificationKey)) }.getOrNull() ?: return@launch
+            val notification = active.singleOrNull() ?: return@launch gone()
+            val current = runCatching { readMessage(notification) }.getOrNull() ?: return@launch
+            if (!pending.accepts(current, store.ruleForMessage(current))) return@launch gone()
+            store.fireAlert(coloured, notifKey = key, owner = owner, peek = peek, takeTurn = newest)
         }
     }
 
@@ -418,15 +489,16 @@ class NotificationTrigger : NotificationListenerService() {
      */
     /** The stamp last acted on for [notifKey], for the log line that explains a discarded re-post. */
     private fun lastStampFor(notifKey: String): Long? =
-        synchronized(handled) { handled[notifKey] }
+        synchronized(handled) { handled[notifKey]?.stampMs }
 
-    private fun isNewMessage(info: MessageInfo): Boolean {
+    private fun isNewMessage(info: MessageInfo, rule: AppRule?): Boolean {
         // No key means nothing to remember it by. Letting it through beats having every keyless
         // notification share one slot and silence each other.
         if (info.notifKey.isEmpty()) return true
         synchronized(handled) {
-            if (!ConversationMatch.isNewer(info, handled[info.notifKey])) return false
-            handled[info.notifKey] = ConversationMatch.stampOf(info)
+            handled[info.notifKey] =
+                ConversationMatch.nextSeen(info, handled[info.notifKey], rule) ?: return false
+            trimHandled(info.notifKey)
             return true
         }
     }
@@ -442,27 +514,6 @@ class NotificationTrigger : NotificationListenerService() {
                 it == INTERRUPTION_FILTER_NONE
         }
 
-    /**
-     * Matches the rule's keyword against what the peek already read.
-     *
-     * Deliberately not a second read of the notification's extras. That Bundle can carry a Parcelable
-     * this process cannot load, which is why every read of it in [NotificationPeek] is guarded — and
-     * touching it again here would put an unguarded read on the path of a rule that had already agreed
-     * to fire, so a throw would swallow the alert. The same strings, read once, safely.
-     */
-    private fun matchesKeyword(info: MessageInfo, keyword: String): Boolean {
-        val haystack = buildString {
-            append(info.title.orEmpty())
-            append(' ')
-            append(info.text.orEmpty())
-            append(' ')
-            append(info.sender.orEmpty())
-            append(' ')
-            append(info.conversationTitle.orEmpty())
-        }
-        return haystack.contains(keyword.trim(), ignoreCase = true)
-    }
-
     private fun screenOn(): Boolean =
         getSystemService(PowerManager::class.java)?.isInteractive ?: true
 
@@ -470,10 +521,13 @@ class NotificationTrigger : NotificationListenerService() {
         const val TAG = "HiLightNotif"
 
         /**
-         * How many notification keys are tracked at once. Well past what a phone holds in the shade,
-         * so in practice only keys the listener never saw dismissed are ever evicted.
+         * How many notification keys are tracked before the ones no longer shown are dropped. Well
+         * past what a phone usually holds in the shade.
          */
         const val MAX_TRACKED = 200
+
+        /** Longer than the time between a post and its callback, even while the app is starting. */
+        const val JUST_POSTED_MS = 5_000L
     }
 }
 

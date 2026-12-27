@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     Japanese. The English source is quoted above each entry so a reviewer never has to hold two files
-    open at once. Terms are fixed by docs/i18n/ja-glossary.md — HiLight, MessagingStyle, shortcutId
+    open at once. Terms are fixed by docs/i18n/ja-glossary.md — Beacon, MessagingStyle, shortcutId
     and JSON stay in Latin script, "inspector" is 通知インスペクター, a conversation is チャット, and
     a group summary is グループ通知のまとめ.
 
@@ -20,7 +20,7 @@
     each one a sentence. `プレビューはオフです: %1$s` in strings_main.xml sets the same precedent. All
     six use a half-width colon and one space, and their values stay noun phrases.
 
-    "Saw" is 検知 throughout — the question this screen answers is whether HiLight noticed the
+    "Saw" is 検知 throughout — the question this screen answers is whether Beacon noticed the
     notification at all. 読み取り is reserved for reading a notification's fields, so the failure state
     keeps its own verb.
 -->
@@ -29,26 +29,26 @@
     <!-- The dialog frame -->
     <!-- "Notification inspector" -->
     <string name="inspector_title">通知インスペクター</string>
-    <!-- "Copy as JSON" -->
-    <string name="inspector_copy_json">JSON としてコピー</string>
+    <!-- "Copy" -->
+    <string name="inspector_copy_json">コピー</string>
     <!-- "Send" — opens the share chooser -->
     <string name="inspector_send">送信</string>
 
     <!-- Shown at the top of the dialog, and passed into inspector_export_note so the same promise
          travels with the exported data. 出力 is the same word the chooser title uses, so the promise
          names the very thing being sent. -->
-    <!-- "Names, ids and structure only. Message text is never shown here and never exported." -->
-    <string name="inspector_privacy_note">名前と ID、構造だけです。メッセージ本文はここに表示されず、出力にも含まれません。</string>
+    <!-- "Names, ids, structure and Beacon's decision only. Message text is never exported; titles can contain it, so they stay hidden unless you show them." -->
+    <string name="inspector_privacy_note">名前、ID、構造、Beacon の判定のみです。メッセージ本文は出力されません。タイトルには本文が含まれることがあるため、表示するまで隠れています。</string>
 
     <!-- How many notifications are listed. %1$d is the number of notifications. -->
-    <!-- "The last notification HiLight saw." -->
-    <string name="inspector_seen_one">HiLight が最後に検知した通知です。</string>
-    <!-- "The last %1$d notifications HiLight saw, newest first." -->
-    <string name="inspector_seen_many">HiLight が最後に検知した %1$d 件の通知です。新しい順に並んでいます。</string>
+    <!-- "The last notification Beacon saw." -->
+    <string name="inspector_seen_one">Beacon が最後に検知した通知です。</string>
+    <!-- "The last %1$d notifications Beacon saw, newest first." -->
+    <string name="inspector_seen_many">Beacon が最後に検知した %1$d 件の通知を、新しい順に表示します。</string>
 
     <!-- The export. The human-readable `note` value inside the JSON. %1$s is inspector_privacy_note. -->
-    <!-- "HiLight notification inspector, newest first. %1$s" -->
-    <string name="inspector_export_note">HiLight の通知インスペクター、新しい順です。%1$s</string>
+    <!-- "Beacon notification inspector, newest first. %1$s" -->
+    <string name="inspector_export_note">Beacon の通知インスペクター、新しい順です。%1$s</string>
     <!-- "Copied as JSON" — a toast, so no full stop -->
     <string name="inspector_copied_toast">JSON としてコピーしました</string>
     <!-- "Send inspector output" -->
@@ -58,10 +58,10 @@
     <!-- "Nothing seen yet" — a title, so no full stop -->
     <string name="inspector_empty_title">まだ何も検知していません</string>
     <!-- "Notifications appear here as they arrive, so leave this open — or reopen it once one has landed." -->
-    <string name="inspector_empty_body">通知は届いた時点でここに表示されます。この画面を開いたままにしておくか、通知が届いてから開き直してください。</string>
+    <string name="inspector_empty_body">通知は届いた時点でここに表示されます。</string>
     <!-- "Nothing is seen at all without notification access. The list is kept in memory only, so it
-         empties whenever HiLight stops." -->
-    <string name="inspector_empty_access">通知へのアクセスがないと、通知はまったく検知されません。一覧はメモリ上にだけ保持されるため、HiLight が停止するたびに空になります。</string>
+         empties whenever Beacon stops." -->
+    <string name="inspector_empty_access">通知へのアクセスが必要で、一覧は Beacon が停止すると消去されます。</string>
 
     <!-- The pill on each card. Three states, kept plainly distinct: only the first names a fault, and
          あり/なし are parallel so the middle case reads as a fact about the app, not a failure. -->
@@ -92,25 +92,66 @@
     <!-- What the fields above mean, said only where it is true -->
     <!-- "This notification could not be read, so the fields below are missing rather than absent. That
          is a fault worth reporting with this output attached." -->
-    <string name="inspector_read_failed_note">この通知は読み取れませんでした。以下の項目は、アプリが値を設定しなかったのではなく、読み取りに失敗して欠けています。この出力を添えて報告する価値のある不具合です。</string>
-    <!-- "Group summary, which HiLight ignores so a chat cannot fire twice." -->
-    <string name="inspector_group_summary">グループ通知のまとめです。同じチャットで 2 回点灯しないよう、HiLight は無視します。</string>
+    <string name="inspector_read_failed_note">この通知は読み取れなかったため、この出力を添えて報告してください。</string>
+    <!-- "Group summary, which Beacon ignores so a chat cannot fire twice." -->
+    <string name="inspector_group_summary">同じチャットで 2 回点灯しないよう、Beacon が無視するグループのまとめ通知です。</string>
     <!-- "This app gave no name to match on, so no per-chat rule can be written from it. A rule for the
          whole app still works." — 連絡先別ルール throughout, one name for one feature.
          chat rather than a person -->
-    <string name="inspector_no_name_note">このアプリは一致に使える名前を渡していないため、この通知から連絡先別ルールを作ることはできません。アプリ全体のルールならそのまま使えます。</string>
+    <string name="inspector_no_name_note">このアプリはチャット名を渡さないため、アプリ全体のルールのみ一致します。</string>
 
     <!-- The foreground watcher's ongoing notification, and the channel it sits on. Both are read in
          the system notification settings and the shade, so they are as short as Android's own. -->
-    <!-- "HiLight app watcher" -->
-    <string name="service_watcher_channel_name">HiLight のバックグラウンド監視</string>
+    <!-- "Beacon app watcher" -->
+    <string name="service_watcher_channel_name">Beacon のバックグラウンド監視</string>
     <!-- "Beacon" — product name, not translated -->
-    <string name="service_watcher_title">Beacon</string>
+    <string name="service_watcher_title">アプリのルール</string>
+    <string name="service_watcher_title_face_down">伏せモード</string>
+    <string name="service_watcher_title_both">アプリと端末の向き</string>
     <!-- "Watching for apps with light rules" — shade text, so a fragment with no full stop -->
     <string name="service_watcher_text">点灯ルールのあるアプリを監視中</string>
     <string name="service_watcher_text_face_down">端末が伏せられているか監視中</string>
-    <string name="service_watcher_text_both">点灯ルールのアプリと端末の向きを監視中</string>
+    <string name="service_watcher_text_both">アプリと端末の向きを監視中</string>
 
-    <string name="service_watcher_title_both">アプリと端末の向き</string>
-    <string name="service_watcher_title_face_down">伏せモード</string>
+    <!-- "Show titles" -->
+    <string name="inspector_show_titles">タイトルを表示</string>
+    <!-- "hidden": shown in place of a title -->
+    <string name="inspector_hidden">非表示</string>
+
+    <!-- What Beacon decided for the notification: the first line of its card. The decision only,
+         never what the LEDs did. %1$s is the kind of rule (inspector_rule_*), never its name;
+         %2$s is a short reason (suppression_* or inspector_reason_*), a noun phrase. -->
+    <!-- "%1$s matched. Light requested." -->
+    <string name="inspector_result_requested">%1$sに一致しました。点灯を要求しました。</string>
+    <!-- "%1$s matched. No light: %2$s." -->
+    <string name="inspector_result_blocked">%1$sに一致しました。点灯しませんでした（%2$s）。</string>
+    <!-- "Chat rule" -->
+    <string name="inspector_rule_chat">チャットのルール</string>
+    <!-- "Keyword rule" -->
+    <string name="inspector_rule_keyword">キーワードのルール</string>
+    <!-- "App rule" -->
+    <string name="inspector_rule_app">アプリ全体のルール</string>
+    <!-- "Any app rule" -->
+    <string name="inspector_rule_any_app">「すべてのアプリ」のルール</string>
+    <!-- "Beacon is off" -->
+    <string name="inspector_reason_off">Beacon がオフ</string>
+    <!-- "Do Not Disturb" -->
+    <string name="inspector_reason_dnd">サイレントモード</string>
+    <!-- "silent notification" -->
+    <string name="inspector_reason_silent">サイレント通知</string>
+    <!-- "removed or replaced first" -->
+    <string name="inspector_reason_gone">点灯前に削除または置き換え</string>
+    <!-- "No light: a matching rule is off." -->
+    <string name="inspector_result_rule_off">点灯なし: 一致するルールがオフです。</string>
+    <!-- "No light: the rule's keyword is missing." -->
+    <string name="inspector_result_keyword">点灯なし: ルールのキーワードが含まれていません。</string>
+    <!-- "No light: the Any app rule excludes this app." -->
+    <string name="inspector_result_excluded">点灯なし: 「すべてのアプリ」のルールがこのアプリを除外しています。</string>
+    <!-- "No rule matches." -->
+    <string name="inspector_result_no_rule">一致するルールがありません。</string>
+    <!-- "Update of an earlier notification, skipped." -->
+    <string name="inspector_result_update">以前の通知の更新なので、スキップしました。</string>
+    <!-- "Ongoing notification, which Beacon ignores." -->
+
+    <string name="inspector_reason_unlocked">スマートフォンのロックが解除されていました。</string>
 </resources>
