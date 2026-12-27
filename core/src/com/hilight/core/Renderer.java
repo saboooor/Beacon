@@ -284,7 +284,7 @@ public final class Renderer {
                     if (cfg.has("level") && cfg.optLong("level", 100) < 100) {
                         int lastLit = -1;
                         for (int j = n - 1; j >= 0; j--) {
-                            if (out[j] != 0) { lastLit = j; break; }
+                            if (FrameVisibility.isVisible(out[j])) { lastLit = j; break; }
                         }
                         if (lastLit >= 0) {
                             double phase = (t % speed) / (double) speed;

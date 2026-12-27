@@ -6,10 +6,29 @@ import static org.junit.Assert.assertFalse;
 import java.util.Arrays;
 import java.util.Random;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
 
 public final class RendererTest {
+
+    @Test
+    public void partialChargeBreathesOnlyOnTheLastVisibleSegment() throws Exception {
+        JSONObject gauge = new JSONObject().put("pattern", "custom").put("breathe", true)
+                .put("level", 42).put("speedMs", 2000)
+                .put("colors", new JSONArray(new int[]{0xFF00FF00, 0xFF00C800, 0xFF000000, 0}));
+        Renderer renderer = new Renderer();
+        assertArrayEquals(new int[]{0xFF00FF00, 0xFF001E00, 0xFF000000, 0xFF000000},
+                renderer.frame(gauge, 0, 4));
+        assertArrayEquals(new int[]{0xFF00FF00, 0xFF00C800, 0xFF000000, 0xFF000000},
+                renderer.frame(gauge, 1000, 4));
+
+        gauge.put("colors", new JSONArray(new int[]{0xFF000000, 0xFF050505, 0xFF030303}));
+        assertArrayEquals(new int[]{0xFF000000, 0xFF000000, 0xFF030303},
+                renderer.frame(gauge, 0, 3));
+        gauge.put("colors", new JSONArray(new int[]{0xFF000000, 0xFF030303}));
+        assertArrayEquals(new int[]{0xFF000000, 0xFF030303}, renderer.frame(gauge, 0, 2));
+    }
 
     @Test
     public void boostUsesOneGainForTheMovingHeadAndTrailAndIgnoresDarkPixels() {
