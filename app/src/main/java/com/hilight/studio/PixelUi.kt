@@ -915,6 +915,8 @@ fun <T> SegmentedSelector(
         }
         return
     }
+    // Five labels fit on a phone if the selected segment uses its fill without a leading tick.
+    val compact = options.size >= 5
     SingleChoiceSegmentedButtonRow(modifier.fillMaxWidth().selectableGroup()) {
         options.forEachIndexed { i, option ->
             SegmentedButton(
@@ -924,6 +926,9 @@ fun <T> SegmentedSelector(
                     onSelect(option)
                 },
                 shape = SegmentedButtonDefaults.itemShape(index = i, count = options.size),
+                icon = { if (!compact) SegmentedButtonDefaults.Icon(active = option == selected) },
+                contentPadding = if (compact) PaddingValues(horizontal = 2.dp, vertical = 6.dp)
+                    else SegmentedButtonDefaults.ContentPadding,
                 label = { Text(label(option), style = MaterialTheme.typography.labelLarge) },
             )
         }

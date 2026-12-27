@@ -123,6 +123,9 @@
     <string name="music_meter">メーター</string>
     <string name="music_bands">周波数帯</string>
     <string name="music_bass">低音</string>
+    <string name="music_bpm">BPM</string>
+    <string name="music_bpm_hint">一定のビートを検出すると、リズムに合わせてリング全体が光ります。サンプルは無音で120 BPMです。</string>
+    <string name="music_bpm_live">推定テンポ · %1$d BPM</string>
     <string name="music_meter_hint">音が大きくなるほど、時計回りに点灯するLEDが増えます。</string>
     <string name="music_bass_hint">200 Hz未満の低音に合わせて、8個のLEDが一斉に明滅します。</string>
     <string name="music_bands_hint">プレビューのライトをタップし、反応する周波数帯を選びます。</string>

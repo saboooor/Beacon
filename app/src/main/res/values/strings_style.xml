@@ -99,6 +99,9 @@
     <string name="music_meter">Meter</string>
     <string name="music_bands">Bands</string>
     <string name="music_bass">Bass</string>
+    <string name="music_bpm">BPM</string>
+    <string name="music_bpm_hint">The ring pulses in time once Beacon finds a steady beat. The silent sample runs at 120 BPM.</string>
+    <string name="music_bpm_live">Estimated tempo · %1$d BPM</string>
     <string name="music_meter_hint">The louder the music, the further the ring fills clockwise.</string>
     <string name="music_bass_hint">All eight LEDs pulse together with the bass below 200 Hz.</string>
     <string name="music_bands_hint">Tap a light in the preview, then choose its frequency range.</string>

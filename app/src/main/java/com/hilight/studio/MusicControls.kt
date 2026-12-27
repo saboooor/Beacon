@@ -49,6 +49,7 @@ internal fun MusicLookControls(
                     MusicStyle.METER -> R.string.music_meter
                     MusicStyle.BANDS -> R.string.music_bands
                     MusicStyle.BASS -> R.string.music_bass
+                    MusicStyle.BPM -> R.string.music_bpm
                 },
             )
         },
@@ -58,6 +59,7 @@ internal fun MusicLookControls(
         MusicStyle.OFF -> return
         MusicStyle.METER -> Caption(stringResource(R.string.music_meter_hint))
         MusicStyle.BASS -> Caption(stringResource(R.string.music_bass_hint))
+        MusicStyle.BPM -> Caption(stringResource(R.string.music_bpm_hint))
         MusicStyle.BANDS -> {
             var selected by rememberSaveable { mutableIntStateOf(0) }
             var choosing by remember { mutableStateOf(false) }
@@ -108,6 +110,7 @@ private fun bandLabel(index: Int): String {
 internal fun MusicAccessControls(store: Store, sample: Boolean, enabled: Boolean) {
     val context = LocalContext.current
     val status by store.musicVisualizer.status.collectAsStateWithLifecycle()
+    val bpm by store.musicVisualizer.bpm.collectAsStateWithLifecycle()
     var notifications by remember { mutableStateOf(hasNotificationAccess(context)) }
     var audio by remember { mutableStateOf(hasMusicPermission(context)) }
     var declined by rememberSaveable { mutableStateOf(false) }
@@ -171,5 +174,8 @@ internal fun MusicAccessControls(store: Store, sample: Boolean, enabled: Boolean
                 },
             ),
         )
+    }
+    if (status == MusicStatus.ANDROID || status == MusicStatus.SHIZUKU) {
+        bpm?.let { Caption(stringResource(R.string.music_bpm_live, it)) }
     }
 }

@@ -726,7 +726,7 @@ private fun rememberDiscFrame(
             var last = -1L
             while (true) withInfiniteAnimationFrameMillis { now ->
                 if (last < 0 || now - last >= PREVIEW_FRAME_MS) {
-                    sample.longValue = demo.levels(sampleBands(now))
+                    sample.longValue = demo.sampleLevels(now)
                     last = now
                 }
             }

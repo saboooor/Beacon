@@ -8,7 +8,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-internal enum class MusicStyle { OFF, METER, BANDS, BASS }
+internal enum class MusicStyle { OFF, METER, BANDS, BASS, BPM }
 
 internal data class MusicLook(
     val style: MusicStyle = MusicStyle.OFF,
@@ -16,7 +16,7 @@ internal data class MusicLook(
     val bands: List<Int> = defaultBands,
     val allowShizuku: Boolean = true,
 ) {
-    fun levels(signal: FloatArray): Long {
+    fun levels(signal: FloatArray, pulse: Float = 0f): Long {
         if (style == MusicStyle.OFF) return 0
         val meter = if (style == MusicStyle.METER) {
             var sum = 0f
@@ -33,6 +33,7 @@ internal data class MusicLook(
                 MusicStyle.METER -> meter - led
                 MusicStyle.BANDS -> signal[bands[led]]
                 MusicStyle.BASS -> max(signal[0], signal[1])
+                MusicStyle.BPM -> pulse
                 MusicStyle.OFF -> 0f
             }
             val gain = (255 * level.coerceIn(0f, 1f)).roundToInt()
@@ -94,12 +95,11 @@ internal class MusicSpectrum(size: Int, sampleRateHz: Int) {
     private fun envelope(scale: Float, nowMs: Long): FloatArray {
         val dt = if (lastMs < 0) 0f else (nowMs - lastMs).coerceAtLeast(0).toFloat()
         lastMs = nowMs
-        val release = exp(-dt / 110f)
         val decay = exp(-dt / 2200f)
         for (i in levels.indices) {
             val amplitude = (sqrt(energy[i]) * scale - 0.005f).coerceAtLeast(0f)
             peaks[i] = max(0.08f, max(amplitude, peaks[i] * decay))
-            val level = max(amplitude / peaks[i], levels[i] * release)
+            val level = amplitude / peaks[i]
             levels[i] = if (level < 0.025f) 0f else level
         }
         return levels
