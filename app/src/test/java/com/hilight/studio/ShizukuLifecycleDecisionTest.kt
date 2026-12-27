@@ -12,6 +12,27 @@ import org.junit.Test
 class ShizukuLifecycleDecisionTest {
 
     @Test
+    fun `polls leave a rejected replacement stopped until Retry or a new manager`() {
+        val failure = R.string.shizuku_error_renderer_incompatible
+        val failed = ShizukuBackend.State.FAILED
+        assertFalse(canRefreshShizukuRenderer(failed, failure, retryIncompatible = false))
+        assertTrue(canRefreshShizukuRenderer(failed, failure, retryIncompatible = true))
+        assertFalse(canRefreshShizukuRenderer(ShizukuBackend.State.CONNECTING, failure, retryIncompatible = true))
+    }
+
+    @Test
+    fun `an unrelated failure or a stopped manager still recovers automatically`() {
+        val failed = ShizukuBackend.State.FAILED
+        assertTrue(canRefreshShizukuRenderer(failed, R.string.shizuku_error_dead_binder, retryIncompatible = false))
+        assertTrue(canRefreshShizukuRenderer(failed, null, retryIncompatible = false))
+        assertTrue(
+            canRefreshShizukuRenderer(
+                ShizukuBackend.State.NOT_RUNNING, R.string.shizuku_error_renderer_incompatible, retryIncompatible = false,
+            ),
+        )
+    }
+
+    @Test
     fun `manager recovery waits for queued execution and newer disconnect cancels it`() {
         val pending = ArrayDeque<() -> Unit>()
         val reconnect = ShizukuReconnectQueue { pending.addLast(it) }
