@@ -57,7 +57,8 @@ import org.json.JSONObject
 @Composable
 fun NotificationInspectorDialog(store: Store, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
-    val peeks by store.recentPeeks.collectAsStateWithLifecycle()
+    val arrivals by store.recentPeeks.collectAsStateWithLifecycle()
+    val peeks = arrivals.map { it.info }
 
     // Resolved up here because the taps below are not composable scopes, so stringResource cannot be
     // called inside them. Only this constant prose is hoisted; the JSON still waits for the tap.
