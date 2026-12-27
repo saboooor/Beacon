@@ -25,8 +25,7 @@ class DurationInputTest {
         listOf("99", "8.001", "0.149", "0", "-1", "1e12", "1e308").forEach {
             assertNull(it, parseDurationSeconds(it, 150, 8_000))
         }
-        assertEquals(150, parseDurationSeconds("0.15", 150, 8_000))
-        assertEquals(8_000, parseDurationSeconds("8", 150, 8_000))
+        assertNull(parseDurationSeconds("1", 2_000, 1_000))
     }
 
     @Test
@@ -36,11 +35,6 @@ class DurationInputTest {
             assertEquals(max, parseDurationSeconds(secondsText(max.toFloat()), min, max))
         }
         assertEquals("60", secondsText(60_000f))
-    }
-
-    @Test
-    fun `rejects an invalid range`() {
-        assertNull(parseDurationSeconds("1", 2_000, 1_000))
     }
 
     @Test

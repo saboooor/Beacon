@@ -227,9 +227,10 @@ class RuleDraftsTest {
         // One side without a key still matches by name: keyless legacy chats keep working.
         val legacySighting = ConversationRef("com.chat", "Family", isGroup = true)
         assertEquals(legacySighting, knownConversation(rule, listOf(otherGroup, legacySighting)))
-        val keylessRule = rule.copy(conversationKey = null)
+        val keylessRule = rule.copy(conversationKey = null, conversationName = "family!")
         assertEquals(otherGroup, knownConversation(keylessRule, listOf(otherGroup)))
-        assertEquals(null, knownConversation(rule, listOf(ConversationRef("com.other", "Family"))))
+        assertNull(knownConversation(rule, listOf(ConversationRef("com.other", "Family"))))
+        assertNull(knownConversation(AppRule("com.chat", "Chat"), listOf(otherGroup)))
     }
 
     @Test fun `chat names decide only when a key is missing`() {

@@ -3,7 +3,6 @@ package com.hilight.studio
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -185,155 +184,35 @@ class MediaTrackerTest {
     }
 
     @Test
-    fun `MediaTrackInfo holds complete track metadata and colors`() {
-        val colors = List(8) { 0xFF00E5FF.toInt() }
-        val info = MediaTrackInfo(
-            title = "Midnight City",
-            artist = "M83",
-            packageName = "com.spotify.music",
-            isPlaying = true,
-            artwork = null,
-            colors = colors,
-            primaryColor = colors[0],
-            secondaryColor = colors[4],
-        )
+    fun `playing sources take priority even when a paused source was active more recently`() {
+        val paused = TrackedMediaSource("paused", lastActiveTime = 1_000)
+        val playing = TrackedMediaSource("playing", isPlaying = true, lastActiveTime = 500)
+        assertEquals(playing, MediaTracker.selectActiveSource(listOf(paused, playing)))
+        assertEquals(playing, MediaTracker.selectActiveSource(listOf(playing, paused)))
 
-        assertEquals("Midnight City", info.title)
-        assertEquals("M83", info.artist)
-        assertEquals("com.spotify.music", info.packageName)
-        assertTrue(info.isPlaying)
-        assertEquals(8, info.colors.size)
-        assertEquals(colors[0], info.primaryColor)
-        assertEquals(colors[4], info.secondaryColor)
+        paused.isPlaying = true
+        assertEquals(paused, MediaTracker.selectActiveSource(listOf(paused, playing)))
     }
 
     @Test
-    fun `selectActiveSource prioritizes playing media over paused media`() {
-        val spotify = TrackedMediaSource(
-            packageName = "com.spotify.music",
-            title = "Song A",
-            isPlaying = false, // Paused
-            lastActiveTime = 1000L,
-        )
-        val youtube = TrackedMediaSource(
-            packageName = "com.google.android.apps.youtube.music",
-            title = "Song B",
-            isPlaying = true, // Playing
-            lastActiveTime = 500L,
-        )
-
-        // Even though Spotify had more recent activity (1000 vs 500), YouTube is playing!
-        val selected = MediaTracker.selectActiveSource(listOf(spotify, youtube))
-        assertNotNull(selected)
-        assertEquals("com.google.android.apps.youtube.music", selected?.packageName)
-        assertTrue(selected?.isPlaying == true)
-
-        // If list order is reversed, YouTube is still selected
-        val selectedReversed = MediaTracker.selectActiveSource(listOf(youtube, spotify))
-        assertEquals("com.google.android.apps.youtube.music", selectedReversed?.packageName)
-    }
-
-    @Test
-    fun `selectActiveSource switches when paused media starts playing`() {
-        val app1 = TrackedMediaSource(
-            packageName = "com.app.one",
-            title = "Podcast",
-            isPlaying = true,
-            lastActiveTime = 1000L,
-        )
-        val app2 = TrackedMediaSource(
-            packageName = "com.app.two",
-            title = "Track",
-            isPlaying = false,
-            lastActiveTime = 500L,
-        )
-
-        // app1 is playing
-        assertEquals("com.app.one", MediaTracker.selectActiveSource(listOf(app1, app2))?.packageName)
-
-        // app1 pauses, app2 starts playing
-        app1.isPlaying = false
-        app2.isPlaying = true
-        app2.lastActiveTime = 2000L
-
-        // app2 is now selected immediately
-        val selected = MediaTracker.selectActiveSource(listOf(app1, app2))
-        assertEquals("com.app.two", selected?.packageName)
-        assertTrue(selected?.isPlaying == true)
-    }
-
-    @Test
-    fun `selectActiveSource picks most recent when both are playing`() {
-        val app1 = TrackedMediaSource(
-            packageName = "com.app.one",
-            isPlaying = true,
-            lastActiveTime = 1000L,
-        )
-        val app2 = TrackedMediaSource(
-            packageName = "com.app.two",
-            isPlaying = true,
-            lastActiveTime = 2500L, // More recently active
-        )
-
-        val selected = MediaTracker.selectActiveSource(listOf(app1, app2))
-        assertEquals("com.app.two", selected?.packageName)
-    }
-
-    @Test
-    fun `selectActiveSource retains most recent when all are paused`() {
-        val app1 = TrackedMediaSource(
-            packageName = "com.app.one",
-            isPlaying = false,
-            lastActiveTime = 1000L,
-        )
-        val app2 = TrackedMediaSource(
-            packageName = "com.app.two",
-            isPlaying = false,
-            lastActiveTime = 2000L, // More recently active
-        )
-
-        val selected = MediaTracker.selectActiveSource(listOf(app1, app2))
-        assertEquals("com.app.two", selected?.packageName)
-    }
-
-    @Test
-    fun `selectActiveSource returns null for empty collection`() {
+    fun `the most recent player wins within either playback state`() {
         assertNull(MediaTracker.selectActiveSource(emptyList()))
+        for (playing in listOf(true, false)) {
+            val older = TrackedMediaSource("first", isPlaying = playing, lastActiveTime = 1_000)
+            val newer = TrackedMediaSource("second", isPlaying = playing, lastActiveTime = 2_500)
+            assertEquals(newer, MediaTracker.selectActiveSource(listOf(older, newer)))
+        }
     }
 
     @Test
-    fun `computeMediaProgressLitCount drains from 8 to 0 as track progresses`() {
-        // At start (0.0): all 8 LEDs lit
-        assertEquals(8, Store.computeMediaProgressLitCount(0.0f))
-        // Slightly into the song (< 1/8): still full 8 LEDs
-        assertEquals(8, Store.computeMediaProgressLitCount(0.05f))
-        assertEquals(8, Store.computeMediaProgressLitCount(0.124f))
-
-        // 1/8 of the way through: 7 LEDs lit
-        assertEquals(7, Store.computeMediaProgressLitCount(0.125f))
-        assertEquals(7, Store.computeMediaProgressLitCount(0.20f))
-
-        // 2/8 (1/4) of the way through: 6 LEDs lit
-        assertEquals(6, Store.computeMediaProgressLitCount(0.25f))
-
-        // Halfway (4/8): 4 LEDs lit
-        assertEquals(4, Store.computeMediaProgressLitCount(0.50f))
-
-        // 3/4 (6/8): 2 LEDs lit
-        assertEquals(2, Store.computeMediaProgressLitCount(0.75f))
-
-        // 7/8 through: 1 LED lit
-        assertEquals(1, Store.computeMediaProgressLitCount(0.875f))
-        // Near the end: still 1 LED lit
-        assertEquals(1, Store.computeMediaProgressLitCount(0.95f))
-        assertEquals(1, Store.computeMediaProgressLitCount(0.99f))
-
-        // Song end (1.0 or greater): 0 LEDs lit
-        assertEquals(0, Store.computeMediaProgressLitCount(1.0f))
-        assertEquals(0, Store.computeMediaProgressLitCount(1.5f))
-
-        // Negative progress: clamped to 8 LEDs
+    fun `progress drops one LED at every eighth of the track and clamps at both ends`() {
         assertEquals(8, Store.computeMediaProgressLitCount(-0.1f))
+        for (step in 1..8) {
+            val boundary = step / 8f
+            assertEquals(9 - step, Store.computeMediaProgressLitCount(boundary - 0.001f))
+            assertEquals(8 - step, Store.computeMediaProgressLitCount(boundary))
+        }
+        assertEquals(0, Store.computeMediaProgressLitCount(1.5f))
     }
 
     @Test

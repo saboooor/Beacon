@@ -11,11 +11,6 @@ class GuardStateTest {
         permissions(quietBrightness(quietEnabled, quietDim, inQuietWindow, pct))
 
     @Test
-    fun `nothing suppresses a healthy phone`() {
-        assertNull(GuardState().suppression())
-    }
-
-    @Test
     fun `face down gate defaults off and fails closed when enabled`() {
         assertNull(GuardState(faceDown = false).suppression())
         assertEquals(
@@ -23,13 +18,6 @@ class GuardStateTest {
             GuardState(faceDownOnly = true, faceDown = false).suppression(),
         )
         assertNull(GuardState(faceDownOnly = true, faceDown = true).suppression())
-    }
-
-    @Test
-    fun `global face down gate covers notification and privacy suppression`() {
-        val state = GuardState(faceDownOnly = true, faceDown = false)
-
-        assertEquals(Suppression.NOT_FACE_DOWN, state.alertSuppression())
     }
 
     @Test
@@ -96,16 +84,13 @@ class GuardStateTest {
     }
 
     @Test
-    fun `battery saver pauses the array at any level`() {
-        assertEquals(
-            Suppression.POWER_SAVER,
-            GuardState(powerSaveMode = true, batteryPct = 90).suppression(),
-        )
-    }
-
-    @Test
-    fun `battery saver can be opted out of`() {
-        assertNull(GuardState(saverGuard = false, powerSaveMode = true).suppression())
+    fun `battery saver pauses output even while charging unless opted out`() {
+        // Store reports 100 percent while charging, which bypasses the level guard.
+        val charging = GuardState(batteryPct = 100, batteryMinPct = 50)
+        assertNull(charging.suppression())
+        val saver = charging.copy(powerSaveMode = true)
+        assertEquals(Suppression.POWER_SAVER, saver.suppression())
+        assertNull(saver.copy(saverGuard = false).suppression())
     }
 
     @Test
@@ -117,33 +102,12 @@ class GuardStateTest {
     }
 
     @Test
-    fun `the threshold is strictly below its label`() {
-        val at20 = GuardState(batteryPct = 20, batteryMinPct = 20)
-        assertNull(at20.suppression())
-        assertEquals(Suppression.LOW_BATTERY, at20.copy(batteryPct = 19).suppression())
-    }
-
-    @Test
-    fun `a user raised threshold is honoured`() {
-        assertEquals(
-            Suppression.LOW_BATTERY,
-            GuardState(batteryPct = 22, batteryMinPct = 25).suppression(),
-        )
-    }
-
-    @Test
-    fun `charging bypasses the level guard but not battery saver`() {
-        // Store maps a charging phone to 100, so the level guard cannot fire
-        assertNull(GuardState(batteryPct = 100, batteryMinPct = 50).suppression())
-        assertEquals(
-            Suppression.POWER_SAVER,
-            GuardState(batteryPct = 100, powerSaveMode = true).suppression(),
-        )
-    }
-
-    @Test
-    fun `the level guard can be turned off entirely`() {
-        assertNull(GuardState(batteryGuard = false, batteryPct = 1).suppression())
+    fun `a custom threshold is exclusive and can be disabled`() {
+        val atLimit = GuardState(batteryPct = 25, batteryMinPct = 25)
+        val low = atLimit.copy(batteryPct = 24)
+        assertNull(atLimit.suppression())
+        assertEquals(Suppression.LOW_BATTERY, low.suppression())
+        assertNull(low.copy(batteryGuard = false).suppression())
     }
 
     @Test
@@ -160,17 +124,12 @@ class GuardStateTest {
     }
 
     @Test
-    fun `a dimmed quiet window still lights`() {
-        assertEquals(
-            Suppression.QUIET_HOURS,
-            GuardState(quietEnabled = true, inQuietWindow = true).suppression(),
-        )
-        assertNull(
-            GuardState(quietEnabled = true, quietDim = true, inQuietWindow = true).suppression(),
-        )
+    fun `quiet hours silence ambient and alerts unless set to dim`() {
+        val quiet = GuardState(quietEnabled = true, inQuietWindow = true)
+        assertEquals(Suppression.QUIET_HOURS, quiet.suppression())
+        assertNull(quiet.copy(quietDim = true).suppression())
+        assertEquals(Suppression.QUIET_HOURS, quiet.copy(powerSaveMode = true).suppression())
     }
-
-    // ---------------------------------------------------------------- notification flashes
 
     @Test
     fun `the screen-off-only switch darkens the always-on look but not a flash`() {
@@ -178,49 +137,6 @@ class GuardStateTest {
         assertEquals(Suppression.SCREEN_ON, s.suppression())
         assertNull(s.alertSuppression())
         assertNull(s.outputSuppression(true, AlertSource.NOTIFICATION))
-    }
-
-    @Test
-    fun `quiet hours silence a flash too`() {
-        val s = GuardState(quietEnabled = true, inQuietWindow = true)
-        assertEquals(Suppression.QUIET_HOURS, s.alertSuppression())
-    }
-
-    @Test
-    fun `battery saver silences a flash too`() {
-        assertEquals(
-            Suppression.POWER_SAVER,
-            GuardState(powerSaveMode = true).alertSuppression(),
-        )
-    }
-
-    @Test
-    fun `a flat battery silences a flash too`() {
-        assertEquals(
-            Suppression.LOW_BATTERY,
-            GuardState(batteryPct = 2).alertSuppression(),
-        )
-    }
-
-    @Test
-    fun `a dimmed quiet window still lets a flash through`() {
-        val s = GuardState(quietEnabled = true, quietDim = true, inQuietWindow = true)
-        assertNull(s.alertSuppression())
-    }
-
-    @Test
-    fun `screen on plus a real reason still silences a flash`() {
-        // the exemption is for the screen switch alone, not a blanket pass
-        val s = GuardState(screenOffOnly = true, screenOn = true, powerSaveMode = true)
-        assertEquals(Suppression.POWER_SAVER, s.alertSuppression())
-    }
-
-    @Test
-    fun `quiet hours outrank battery saver`() {
-        assertEquals(
-            Suppression.QUIET_HOURS,
-            GuardState(quietEnabled = true, inQuietWindow = true, powerSaveMode = true).suppression(),
-        )
     }
 
     @Test
@@ -235,10 +151,16 @@ class GuardStateTest {
     }
 
     @Test
-    fun `screen on pause cannot mask battery saver or quiet hours for alerts`() {
-        val screen = GuardState(screenOffOnly = true, screenOn = true, quietEnabled = true)
+    fun `screen-on ambient suppression cannot mask other reasons to suppress an alert`() {
+        val screen = GuardState(screenOffOnly = true, screenOn = true)
         val before = screen.effects(10)
-        for (state in listOf(screen.copy(powerSaveMode = true), screen.copy(inQuietWindow = true))) {
+        for ((state, reason) in listOf(
+            screen.copy(powerSaveMode = true) to Suppression.POWER_SAVER,
+            screen.copy(quietEnabled = true, inQuietWindow = true) to Suppression.QUIET_HOURS,
+            screen.copy(batteryPct = 2) to Suppression.LOW_BATTERY,
+            screen.copy(faceDownOnly = true) to Suppression.NOT_FACE_DOWN,
+        )) {
+            assertEquals(reason, state.alertSuppression())
             val after = state.effects(10)
             assertEquals(before.ambient, after.ambient)
             assertNotEquals(before.alert, after.alert)

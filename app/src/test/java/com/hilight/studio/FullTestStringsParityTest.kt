@@ -57,11 +57,4 @@ class FullTestStringsParityTest {
             .map { "$it en=${args(en[it]!!)} ja=${args(ja[it]!!)}" }
         assertEquals("placeholder mismatch", emptyList<String>(), mismatched)
     }
-
-    @Test
-    fun `one remembered chat is not counted as chats`() {
-        val (one, other) = load("values")["plurals:setup_chats_remembered"]!!
-        assertEquals("1 chat remembered on this device.", one.format(1))
-        assertEquals("2 chats remembered on this device.", other.format(2))
-    }
 }

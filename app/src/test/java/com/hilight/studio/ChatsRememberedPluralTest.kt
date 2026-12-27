@@ -17,8 +17,8 @@ class ChatsRememberedPluralTest {
     private fun remembered(n: Int) = resources.getQuantityString(R.plurals.setup_chats_remembered, n, n)
 
     @Test
-    fun oneChatIsSingular() = assertEquals("1 chat remembered on this device.", remembered(1))
-
-    @Test
-    fun manyChatsArePlural() = assertEquals("5 chats remembered on this device.", remembered(5))
+    fun rememberedChatsUseTheCorrectQuantityString() {
+        assertEquals("1 chat remembered on this device.", remembered(1))
+        assertEquals("5 chats remembered on this device.", remembered(5))
+    }
 }

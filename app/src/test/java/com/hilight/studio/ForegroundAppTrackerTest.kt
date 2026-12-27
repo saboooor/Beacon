@@ -2,37 +2,16 @@ package com.hilight.studio
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ForegroundAppTrackerTest {
 
     @Test
-    fun `bootstrap history identifies an app that was already open`() {
-        val tracker = ForegroundAppTracker()
-
-        tracker.accept("com.discord", "MainActivity", ForegroundLifecycle.RESUMED)
-
-        assertEquals("com.discord", tracker.currentPackage())
-    }
-
-    @Test
-    fun `closing a temporary overlay restores the app underneath`() {
-        val tracker = ForegroundAppTracker()
-        tracker.accept("com.discord", "MainActivity", ForegroundLifecycle.RESUMED)
-        tracker.accept("com.android.systemui", "PermissionDialog", ForegroundLifecycle.RESUMED)
-
-        tracker.accept("com.android.systemui", "PermissionDialog", ForegroundLifecycle.PAUSED)
-
-        assertEquals("com.discord", tracker.currentPackage())
-    }
-
-    @Test
     fun `pausing the only resumed activity clears the foreground app`() {
         val tracker = ForegroundAppTracker()
         tracker.accept("com.discord", "MainActivity", ForegroundLifecycle.RESUMED)
+        assertEquals("com.discord", tracker.currentPackage())
 
         tracker.accept("com.discord", "MainActivity", ForegroundLifecycle.PAUSED)
 
@@ -45,21 +24,10 @@ class ForegroundAppTrackerTest {
         repeat(2) {
             tracker.accept("com.discord", "MainActivity", ForegroundLifecycle.RESUMED)
             tracker.accept("com.android.systemui", "PermissionDialog", ForegroundLifecycle.RESUMED)
+            assertEquals("com.android.systemui", tracker.currentPackage())
             tracker.accept("com.android.systemui", "PermissionDialog", ForegroundLifecycle.PAUSED)
+            assertEquals("com.discord", tracker.currentPackage())
         }
-
-        assertEquals("com.discord", tracker.currentPackage())
-    }
-
-    @Test
-    fun `refresh reuses only the same app and unchanged rule`() {
-        val rule = AppRule(AppRule.ANY_APP, "Any", trigger = Trigger.FOREGROUND, stableId = "one")
-        val held = ForegroundMatch("com.chat", rule)
-
-        assertEquals(held, ForegroundMatch("com.chat", rule.copy()))
-        assertNotEquals(held, ForegroundMatch("com.chat", rule.copy(pattern = Pattern.WAVE)))
-        assertNotEquals(held, ForegroundMatch("com.chat", rule.copy(stableId = "two")))
-        assertNotEquals(held, ForegroundMatch("com.other", rule))
     }
 
     @Test

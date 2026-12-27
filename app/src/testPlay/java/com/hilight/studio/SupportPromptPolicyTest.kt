@@ -8,19 +8,10 @@ import org.junit.Test
 class SupportPromptPolicyTest {
     private val five = setOf("solid", "gradient", "breathe", "blink", "pulse")
 
-    @Test fun `first five distinct styles never prompt`() {
-        assertFalse(shouldOfferSupportChoice(five.take(4).toSet(), "pulse", false, false))
-    }
-
-    @Test fun `sixth distinct style offers supporter choice`() {
-        assertTrue(shouldOfferSupportChoice(five, "chase", false, false))
-    }
-
-    @Test fun `previously seen style does not claim more than five when only five were used`() {
+    @Test fun `the support prompt starts at the sixth distinct style`() {
+        assertFalse(shouldOfferSupportChoice(five - "pulse", "pulse", false, false))
         assertFalse(shouldOfferSupportChoice(five, "pulse", false, false))
-    }
-
-    @Test fun `existing user with more than five styles gets the once per update prompt`() {
+        assertTrue(shouldOfferSupportChoice(five, "chase", false, false))
         assertTrue(shouldOfferSupportChoice(five + "chase", "pulse", false, false))
     }
 

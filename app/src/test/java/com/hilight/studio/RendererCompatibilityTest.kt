@@ -10,19 +10,17 @@ import org.junit.Test
 class RendererCompatibilityTest {
 
     @Test
-    fun `live renderer with current contract is usable`() {
-        val status = currentStatus()
-
-        assertEquals(RendererCompatibility.CURRENT, status.rendererCompatibility)
-        assertFalse(status.rendererStale)
-    }
-
-    @Test
-    fun `legacy renderer with no identity is stale`() {
-        val status = HelperStatus(alive = true, rendererReady = true)
-
-        assertEquals(RendererCompatibility.UNKNOWN, status.rendererCompatibility)
-        assertTrue(status.rendererStale)
+    fun `current and legacy identities stay distinguishable after heartbeat expiry`() {
+        val current = currentStatus()
+        val legacy = HelperStatus(alive = true, rendererReady = true)
+        for (status in listOf(current, current.copy(alive = false, pid = 1234))) {
+            assertEquals(RendererCompatibility.CURRENT, status.rendererCompatibility)
+            assertFalse(status.rendererStale)
+        }
+        for (status in listOf(legacy, legacy.copy(alive = false, pid = 1234))) {
+            assertEquals(RendererCompatibility.UNKNOWN, status.rendererCompatibility)
+            assertTrue(status.rendererStale)
+        }
     }
 
     @Test
@@ -38,26 +36,6 @@ class RendererCompatibilityTest {
     @Test
     fun `current identity with failed engine is stale`() {
         assertTrue(currentStatus().copy(rendererReady = false).rendererStale)
-    }
-
-    @Test
-    fun `expired current identity remains current and is not stale`() {
-        val status = currentStatus().copy(alive = false, pid = 1234)
-
-        assertEquals(RendererCompatibility.CURRENT, status.rendererCompatibility)
-        assertFalse(status.rendererStale)
-    }
-
-    @Test
-    fun `expired legacy identity remains recorded and stale`() {
-        val status = HelperStatus(
-            alive = false,
-            pid = 1234,
-            rendererReady = true,
-        )
-
-        assertEquals(RendererCompatibility.UNKNOWN, status.rendererCompatibility)
-        assertTrue(status.rendererStale)
     }
 
     @Test

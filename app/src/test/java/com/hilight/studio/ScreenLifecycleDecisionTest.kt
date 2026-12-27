@@ -16,19 +16,9 @@ class ScreenLifecycleDecisionTest {
     }
 
     @Test
-    fun `ordinary alert survives screen wake`() {
-        assertEquals(
-            ScreenLifecycleAction.REFRESH_ONLY,
-            screenLifecycleAction(Intent.ACTION_SCREEN_ON, alertScreenOffGated = false),
-        )
-    }
-
-    @Test
-    fun `screen off gated alert stops on screen wake`() {
-        assertEquals(
-            ScreenLifecycleAction.CANCEL_AND_REFRESH,
-            screenLifecycleAction(Intent.ACTION_SCREEN_ON, alertScreenOffGated = true),
-        )
+    fun `waking the screen only cancels screen-off-gated alerts`() {
+        assertEquals(ScreenLifecycleAction.REFRESH_ONLY, screenLifecycleAction(Intent.ACTION_SCREEN_ON, false))
+        assertEquals(ScreenLifecycleAction.CANCEL_AND_REFRESH, screenLifecycleAction(Intent.ACTION_SCREEN_ON, true))
     }
 
     @Test
@@ -44,22 +34,9 @@ class ScreenLifecycleDecisionTest {
     }
 
     @Test
-    fun `power changes only refresh guards`() {
-        assertEquals(
-            ScreenLifecycleAction.REFRESH_ONLY,
-            screenLifecycleAction(Intent.ACTION_POWER_CONNECTED, alertScreenOffGated = false),
-        )
-        assertEquals(
-            ScreenLifecycleAction.REFRESH_ONLY,
-            screenLifecycleAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED, false),
-        )
-    }
-
-    @Test
-    fun `missing broadcast action only refreshes guards`() {
-        assertEquals(
-            ScreenLifecycleAction.REFRESH_ONLY,
-            screenLifecycleAction(action = null, alertScreenOffGated = true),
-        )
+    fun `power and missing broadcast actions only refresh the guards`() {
+        for (action in listOf(Intent.ACTION_POWER_CONNECTED, PowerManager.ACTION_POWER_SAVE_MODE_CHANGED, null)) {
+            assertEquals(ScreenLifecycleAction.REFRESH_ONLY, screenLifecycleAction(action, alertScreenOffGated = true))
+        }
     }
 }
