@@ -1,5 +1,6 @@
 local.properties
 .gradle/
+.kotlin/
 build/
 *.iml
 .idea/
@@ -13,6 +14,9 @@ helper/build/
 *.jks
 *.keystore
 key.properties
+scripts/signing.local.env
+fastlane/report.xml
+.release-scratch/
 
 # Local agent tooling is not part of the Android project.
 .agents/
