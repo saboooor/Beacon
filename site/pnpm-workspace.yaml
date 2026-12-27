@@ -1,0 +1,12 @@
+catalog:
+  vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
+  vite-plus: 1.8.0
+overrides:
+  vite@*: 'catalog:'
+allowBuilds:
+  esbuild: true
+  workerd: true
+  '@tailwindcss/oxide': true
+  sharp: false
+minimumReleaseAgeExclude:
+  - '@luminescent/ui@7.2.2'

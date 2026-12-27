@@ -145,6 +145,11 @@ See [contributing](CONTRIBUTING.md), [release instructions](docs/RELEASING.md),
 [Play packaging](docs/PLAY_STORE_RELEASES.md), [renderer details](docs/TECHNICAL.md) and
 [the changelog](CHANGELOG.md). Report security issues [privately](SECURITY.md).
 
+## Website
+
+Run the [website and interactive LED preview](site/README.md) locally with Node 26 and pnpm 11.
+The preview runs in the browser without a connected phone.
+
 ## License
 
 [MIT](LICENSE). Beacon builds on HiLight Studio by Dhananjay Bhosale and its contributors.
