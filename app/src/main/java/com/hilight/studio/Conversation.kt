@@ -203,6 +203,17 @@ object ConversationMatch {
     fun strength(rule: AppRule, info: MessageInfo): MatchStrength? {
         if (!rule.isConversationRule) return null
 
+        // A group shortcut identifies the room, never the person speaking. A direct-chat
+        // key cannot match it, and a previously learned room key must not match every member.
+        if (info.isGroup && rule.includeGroups && !rule.conversationIsGroup) {
+            val name = normalise(rule.conversationName)
+            // Legacy name-only group rules predate conversationIsGroup.
+            val namedRoom = rule.conversationKey.isNullOrBlank() && name == normalise(info.conversationTitle)
+            if (name.isNotEmpty() && !namedRoom) {
+                return if (name == normalise(info.sender)) MatchStrength.NAME else null
+            }
+        }
+
         // A key on both sides is the whole answer: equal means yes, different means this is a
         // different chat and no amount of name similarity should override that.
         val ruleKey = rule.conversationKey
@@ -220,6 +231,9 @@ object ConversationMatch {
 
         // A rule naming the group itself fires for anything said in it.
         if (group.isNotEmpty() && group == want) return MatchStrength.NAME
+        // A known room cannot be identified by a person's name. Keep the title-only
+        // fallback for apps that supply neither a sender nor a group title.
+        if (rule.conversationIsGroup && (info.isGroup || !info.sender.isNullOrBlank())) return null
 
         // A rule naming a person fires for their one-to-one chat, and inside groups only when the
         // user asked for that — otherwise "green for Sujay" lights up for every group he is in.
@@ -238,6 +252,13 @@ object ConversationMatch {
             return MatchStrength.CONTAINS
         }
         return null
+    }
+
+    /** A shortcut is scoped to one app and to the chat itself, not a sender inside it. */
+    internal fun shortcutToLearn(rule: AppRule, info: MessageInfo): String? {
+        if (rule.pkg != info.pkg || !rule.isConversationRule || !rule.conversationKey.isNullOrBlank()) return null
+        if (rule.conversationIsGroup != info.isGroup) return null
+        return info.shortcutId?.takeIf { it.isNotBlank() }
     }
 
     /**

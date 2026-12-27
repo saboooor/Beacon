@@ -224,6 +224,47 @@ class ConversationMatchTest {
     }
 
     @Test
+    fun `a keyed person follows the actual sender across group shortcuts only when opted in`() {
+        val person = convoRule(name = "Sujay", key = "direct", includeGroups = true)
+        val group = notif(shortcutId = "room", sender = "Sujay", conversationTitle = "Team")
+        assertEquals(MatchStrength.NAME, ConversationMatch.strength(person, group))
+        assertEquals(MatchStrength.NAME, ConversationMatch.strength(person, group.copy(conversationTitle = "Sujay")))
+        assertNull(ConversationMatch.strength(person.copy(includeGroups = false), group))
+        assertNull(ConversationMatch.strength(person, group.copy(conversationTitle = null)))
+        assertNull(ConversationMatch.strength(person, group.copy(sender = "Amit", title = "Sujay, Amit")))
+        // Older builds could learn the room shortcut from the first group message.
+        assertNull(ConversationMatch.strength(person.copy(conversationKey = "room"), group.copy(sender = "Amit")))
+    }
+
+    @Test
+    fun `only a matching chat scope can teach a shortcut`() {
+        val person = convoRule(name = "Sujay", includeGroups = true)
+        val room = convoRule(name = "Team").copy(conversationIsGroup = true)
+        val group = notif(shortcutId = "room", sender = "Sujay", conversationTitle = "Team")
+        val direct = notif(shortcutId = "direct", sender = "Sujay")
+        assertNull(ConversationMatch.shortcutToLearn(person, group))
+        assertEquals("direct", ConversationMatch.shortcutToLearn(person, direct))
+        assertEquals("room", ConversationMatch.shortcutToLearn(room, group))
+        assertNull(ConversationMatch.shortcutToLearn(room, direct))
+        assertNull(ConversationMatch.shortcutToLearn(person.copy(pkg = AppRule.ANY_APP), direct))
+        assertNull(ConversationMatch.shortcutToLearn(person.copy(conversationKey = "known"), direct))
+        assertNull(ConversationMatch.shortcutToLearn(person, direct.copy(shortcutId = " ")))
+        assertEquals(MatchStrength.KEY, ConversationMatch.strength(
+            room.copy(conversationKey = "room"), group.copy(sender = "Amit", conversationTitle = "Renamed"),
+        ))
+    }
+
+    @Test
+    fun `a known room cannot match a direct sender with its name when a shortcut is missing`() {
+        val room = convoRule(name = "Team").copy(conversationIsGroup = true)
+        val direct = notif(sender = "Team", title = "Team", shortcutId = "person")
+        assertNull(ConversationMatch.strength(room, direct))
+        assertNull(ConversationMatch.strength(room.copy(conversationKey = "group"), direct.copy(shortcutId = null)))
+        assertEquals(MatchStrength.NAME, ConversationMatch.strength(room, notif(conversationTitle = "Team")))
+        assertEquals(MatchStrength.NAME, ConversationMatch.strength(room, notif(title = "Team", isMessagingStyle = false)))
+    }
+
+    @Test
     fun `a group rule matches whoever speaks in it`() {
         val message = notif(sender = "Amit", conversationTitle = "Team Rocket", title = "Team Rocket")
         // includeGroups is about following a person into groups, so it must not gate a rule that
