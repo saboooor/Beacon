@@ -85,4 +85,6 @@
     <string name="service_watcher_text_face_down">Watching whether the phone is face down</string>
     <string name="service_watcher_text_both">Watching light-rule apps and phone position</string>
 
+    <string name="service_watcher_title_both">Apps and position</string>
+    <string name="service_watcher_title_face_down">Face-down mode</string>
 </resources>

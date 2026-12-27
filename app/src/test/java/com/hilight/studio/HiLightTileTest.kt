@@ -8,6 +8,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HiLightTileTest {
+    private fun tileSubtitle(
+        connected: Boolean, enabled: Boolean, suppression: Suppression?, status: HelperStatus, pattern: Pattern,
+    ): Int {
+        val light = mainLight(connected, enabled, suppression != null, status.resting, pattern, status.ambientHeld)
+        return tileSubtitle(light, suppression, pattern)
+    }
+
     @Test
     fun `tile preferences and recovery open Setup while normal launches keep the default tab`() {
         assertTrue(opensSetup(TileService.ACTION_QS_TILE_PREFERENCES))

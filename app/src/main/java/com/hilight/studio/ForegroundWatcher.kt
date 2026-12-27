@@ -3,6 +3,7 @@ package com.hilight.studio
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.AppOpsManager
 import android.app.Service
 import android.app.usage.UsageStatsManager
@@ -188,18 +189,34 @@ class ForegroundWatcher : Service() {
                 NotificationManager.IMPORTANCE_MIN,
             )
         )
+        val both = plan.trackForegroundApps && plan.trackFaceDown
+        val title = getString(
+            when {
+                both -> R.string.service_watcher_title_both
+                plan.trackFaceDown -> R.string.service_watcher_title_face_down
+                else -> R.string.service_watcher_title
+            }
+        )
+        val text = getString(
+            when {
+                both -> R.string.service_watcher_text_both
+                plan.trackFaceDown -> R.string.service_watcher_text_face_down
+                else -> R.string.service_watcher_text
+            }
+        )
+        // A tap on an ongoing notice should lead somewhere: Setup, the same as the Shizuku notice.
+        val open = PendingIntent.getActivity(
+            this,
+            NOTIFICATION_ID,
+            Intent(this, MainActivity::class.java).setAction(OPEN_SETUP_ACTION)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
         return Notification.Builder(this, CHANNEL)
-            .setContentTitle(getString(R.string.service_watcher_title))
-            .setContentText(
-                getString(
-                    when {
-                        plan.trackForegroundApps && plan.trackFaceDown ->
-                            R.string.service_watcher_text_both
-                        plan.trackFaceDown -> R.string.service_watcher_text_face_down
-                        else -> R.string.service_watcher_text
-                    }
-                )
-            )
+            .setContentIntent(open)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
             .setSmallIcon(R.drawable.beacon_logo)
             .setOngoing(true)
             .build()

@@ -111,4 +111,6 @@
     <string name="service_watcher_text_face_down">端末が伏せられているか監視中</string>
     <string name="service_watcher_text_both">点灯ルールのアプリと端末の向きを監視中</string>
 
+    <string name="service_watcher_title_both">アプリと端末の向き</string>
+    <string name="service_watcher_title_face_down">伏せモード</string>
 </resources>

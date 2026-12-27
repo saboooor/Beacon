@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 
 /** Exact renderer-produced fence required before another privileged process may drive the LEDs. */
 internal fun HelperStatus.provesReleasedRevision(
@@ -94,6 +95,15 @@ internal fun manualCleanupRequestForDestination(
 }
 
 /**
+ * [list] with [item] put back at [index] (clamped), or null when [sameItem] shows it is already
+ * there again, for example re-created by hand before Undo was tapped.
+ */
+internal fun <T> reinsert(list: List<T>, item: T, index: Int, sameItem: (T) -> Boolean): List<T>? {
+    if (list.any(sameItem)) return null
+    return list.toMutableList().apply { add(index.coerceIn(0, size), item) }
+}
+
+/**
  * Arm for output that replaces [previousArm] while both wait behind a lifecycle fence (finding 4).
  * A deliberate start survives an automatic update that coalesces over it, but never a disable.
  */
@@ -101,23 +111,11 @@ internal fun coalescedArm(previousArm: Boolean?, replacementEnabled: Boolean, re
     replacementArm || (replacementEnabled && previousArm == true)
 
 /**
- * Whether output held dark while the Shizuku renderer was unconfirmed may be sent now (finding 1):
- * only to the exact connection it was meant for, once that renderer is confirmed and nothing else
- * (a handoff, a fence, another transport) owns the LEDs.
+ * Whether a push can light the LEDs, so it must pass the renderer readiness guards. Privacy output
+ * lights on its own while the renderer layer is suppressed, so it counts too (N-12).
  */
-internal fun shouldReplayDeferredShizukuOutput(
-    deferredGeneration: Long,
-    currentGeneration: Long?,
-    active: Transport,
-    status: HelperStatus,
-    lifecycleBusy: Boolean,
-    driving: Transport?,
-    /** Store always passes it; the default only keeps older call sites compiling. */
-    completeReadSinceDeferral: Boolean = true,
-): Boolean = active == Transport.SHIZUKU && !lifecycleBusy && driving == null &&
-    completeReadSinceDeferral &&
-    currentGeneration != null && currentGeneration == deferredGeneration &&
-    rendererConnectedForUi(status, lifecycleFenced = false)
+internal fun pushMayLight(rendererEnabled: Boolean, privacyAllowed: Boolean): Boolean =
+    rendererEnabled || privacyAllowed
 
 /** Output held behind a fatal ownership fence is replayable only after exact exit confirmation. */
 internal fun canReplayFatalFencedOutput(exactExitConfirmed: Boolean): Boolean =
@@ -172,6 +170,38 @@ internal fun HelperStatus.provesPostExitCleanup(
     lastSeenManualBlackClearRequestId == requestId &&
     lastAcceptedManualBlackClearRequestId == requestId
 
+internal enum class PostExitCleanupProgress { PROVED, FATAL, REISSUE, WAIT, TIMED_OUT }
+
+/**
+ * Where the one-shot destination cleanup stands. A renderer accepts a manual black clear only while
+ * its light session is closed and its cleanup terminal. One that was still lit from the app's
+ * previous process when the request arrived (an app update, OBS-11) marks it seen but not accepted,
+ * so no proof can follow; waiting out the whole timeout for that kept the header at "not connected"
+ * for 10–23 s. As soon as that renderer reports a closed, terminal state the request is issued
+ * again with a new id ([REISSUE], while [reissuesLeft]). The proof itself is unchanged.
+ */
+internal fun postExitCleanupProgress(
+    status: HelperStatus,
+    exactDestination: Boolean,
+    revision: Long,
+    requestId: Long,
+    expectedRendererInstanceId: String?,
+    deadlinePassed: Boolean,
+    reissuesLeft: Boolean,
+): PostExitCleanupProgress = when {
+    exactDestination &&
+        status.provesPostExitCleanup(revision, requestId, expectedRendererInstanceId) ->
+        PostExitCleanupProgress.PROVED
+    exactDestination && status.blackClearUnreleasedFatal -> PostExitCleanupProgress.FATAL
+    exactDestination && reissuesLeft &&
+        status.lastSeenManualBlackClearRequestId >= requestId &&
+        status.lastAcceptedManualBlackClearRequestId != requestId &&
+        status.alive && !status.sessionOpen && status.blackClearTerminal &&
+        !status.blackClearPending -> PostExitCleanupProgress.REISSUE
+    deadlinePassed -> PostExitCleanupProgress.TIMED_OUT
+    else -> PostExitCleanupProgress.WAIT
+}
+
 internal fun shouldRepushForBridgeInstance(
     active: Transport,
     status: HelperStatus,
@@ -197,6 +227,128 @@ internal fun rendererConnectedForUi(status: HelperStatus, lifecycleFenced: Boole
     !lifecycleFenced && status.alive && status.identityResolved && status.rendererReady &&
         status.rendererCompatibility == RendererCompatibility.CURRENT &&
         status.ledCount > 0 && !status.blackClearUnreleasedFatal
+
+/**
+ * Whether output held dark while the Shizuku renderer was unconfirmed may be sent now (finding 1):
+ * only to the exact connection it was meant for, once that renderer is confirmed and nothing else
+ * (a handoff, a fence, another transport) owns the LEDs.
+ */
+internal fun shouldReplayDeferredShizukuOutput(
+    deferredGeneration: Long,
+    currentGeneration: Long?,
+    active: Transport,
+    status: HelperStatus,
+    lifecycleBusy: Boolean,
+    driving: Transport?,
+    /** Store always passes it; the default only keeps older call sites compiling. */
+    completeReadSinceDeferral: Boolean = true,
+): Boolean = active == Transport.SHIZUKU && !lifecycleBusy && driving == null &&
+    completeReadSinceDeferral &&
+    currentGeneration != null && currentGeneration == deferredGeneration &&
+    rendererConnectedForUi(status, lifecycleFenced = false)
+
+/** What send() must do with the renderer it is about to target, in the order it is checked. */
+internal enum class SendGate {
+    BRIDGE_UNRESOLVED,
+    FATAL_FENCE,
+    STALE_FENCE,
+    BRIDGE_UNUSABLE,
+    SHIZUKU_UNCONFIRMED,
+    PROCEED,
+}
+
+/**
+ * Orders send()'s checks. A renderer that failed its final close (fatal) is fenced before any
+ * readiness check, which would otherwise turn it into a plain idle document and skip the
+ * exact-exit recovery (review 2 #4). Readiness checks only matter when output may light; an
+ * unconfirmed Shizuku read is held and replayed rather than treated as stale.
+ */
+internal fun sendGate(
+    active: Transport,
+    status: HelperStatus,
+    wantsOutput: Boolean,
+    shizukuGeneration: Long?,
+): SendGate {
+    val bridge = active == Transport.ADB || active == Transport.ROOT
+    return when {
+        bridge && !status.identityResolved -> SendGate.BRIDGE_UNRESOLVED
+        status.blackClearUnreleasedFatal -> SendGate.FATAL_FENCE
+        wantsOutput && bridge && !isSafeBridgeVisibleTarget(active, status) ->
+            SendGate.BRIDGE_UNUSABLE
+        wantsOutput && active == Transport.SHIZUKU &&
+            (!rendererConnectedForUi(status, lifecycleFenced = false) || shizukuGeneration == null) ->
+            SendGate.SHIZUKU_UNCONFIRMED
+        shouldQuarantineActiveRenderer(status) -> SendGate.STALE_FENCE
+        else -> SendGate.PROCEED
+    }
+}
+
+/**
+ * A handoff destination whose own status proves it failed its final close: resolved identity, the
+ * exact renderer process for a bridge, the tracked binder for Shizuku (review 3 #4).
+ */
+internal fun isConfirmedFatalDestination(
+    to: Transport,
+    status: HelperStatus,
+    shizukuGeneration: Long?,
+): Boolean {
+    if (!status.identityResolved || !status.blackClearUnreleasedFatal) return false
+    return when (to) {
+        Transport.ADB, Transport.ROOT ->
+            Bridge.BridgeStatusCache.validInstanceId(status.rendererInstanceId)
+        Transport.SHIZUKU -> shizukuGeneration != null
+        Transport.AUTO -> false
+    }
+}
+
+/**
+ * Which lifecycle operation owns the next replay. Each one takes over with a fresh ticket, which
+ * invalidates any callback another operation scheduled earlier: a discovery sample that fires
+ * after Disconnect, a handoff or the incompatible-service fence started can't replay anything
+ * (review 3 #1). The replay itself always sends the current intent, never a stored copy.
+ */
+internal class LifecycleOwner {
+    enum class Kind { DISCOVERY, HANDOFF, INCOMPATIBLE_FENCE, ROOT_START, FATAL_FENCE }
+
+    private var ticket = 0L
+    var owner: Kind? = null
+        private set
+
+    fun takeOver(kind: Kind): Long {
+        owner = kind
+        return ++ticket
+    }
+
+    fun isCurrent(ticket: Long): Boolean = ticket == this.ticket
+}
+
+/**
+ * Whether the incompatible-service fence waits on nothing: the backend has validated or given up
+ * on its renderer (not unresolved) and the fenced generation is unknown or no longer tracked,
+ * which the backend allows only after that renderer's exact death (B3 device finding).
+ */
+internal fun shizukuFenceIsUnfounded(
+    fenceArmed: Boolean,
+    backendUnresolved: Boolean,
+    fencedGeneration: Long?,
+    tracked: (Long) -> Boolean,
+): Boolean = fenceArmed && !backendUnresolved &&
+    (fencedGeneration == null || !tracked(fencedGeneration))
+
+/**
+ * Whether the fence's own renderer survived it (review 4 #2): the fence was armed on the live
+ * primary A because an unexpected second service appeared, that one is proved dead, and the
+ * backend has restored the same A as connected. A never exited, so the fence is lifted and the
+ * suspended operation restored, never treated as A's exit.
+ */
+internal fun shizukuFenceSurvivorRestorable(
+    fenceArmed: Boolean,
+    backendUnresolved: Boolean,
+    connected: Boolean,
+    fencedGeneration: Long?,
+    currentGeneration: Long?,
+): Boolean = fenceArmed && !backendUnresolved && connected &&
+    fencedGeneration != null && fencedGeneration == currentGeneration
 
 internal fun shouldRetryColdBridgeDiscovery(
     status: HelperStatus,
@@ -315,6 +467,12 @@ internal enum class ScreenLifecycleAction {
     REFRESH_ONLY,
 }
 
+/**
+ * How long until the guards are checked again: 30 s, or the next full minute when that is sooner.
+ * Quiet hours start and end on a full minute, so a light no longer runs on for half a minute.
+ */
+internal fun nextGuardCheckMs(nowWallMs: Long): Long = minOf(30_000L, 60_000L - Math.floorMod(nowWallMs, 60_000L))
+
 /** Keeps ordinary alerts alive across a screen wake while preserving screen-off-only rules. */
 internal fun screenLifecycleAction(
     action: String?,
@@ -342,12 +500,14 @@ internal fun screenLifecycleAction(
  */
 class Store private constructor(private val app: Context) {
 
-    private val prefs = app.getSharedPreferences("hilight", Context.MODE_PRIVATE)
+    private val prefs = TypeSafePreferences(app.getSharedPreferences("hilight", Context.MODE_PRIVATE))
     private val main = Handler(Looper.getMainLooper())
 
-    val deviceSignals = DeviceSignals(app, ::showDeviceSignal, ::cancelOwnedAlert) {
-        main.post { refreshChargingState() }
-    }
+    val deviceSignals = DeviceSignals(
+        app, ::showDeviceSignal, ::cancelOwnedAlert,
+        onFilterChanged = ::onDndChanged,
+        onStateChanged = { main.post { refreshChargingState() } },
+    )
     val mediaTracker = MediaTracker(app) { onMediaStateChanged(it) }
     val shizukuRecovery = ShizukuRecoveryNotification(app)
 
@@ -368,17 +528,19 @@ class Store private constructor(private val app: Context) {
     val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
 
     private val _ambientTimeoutMs =
-        MutableStateFlow(prefs.getInt("ambientTimeoutMs", Limits.AMBIENT_DEFAULT_MS))
+        MutableStateFlow(
+            prefs.getInt("ambientTimeoutMs", Limits.AMBIENT_DEFAULT_MS).coerceIn(5_000, Limits.AMBIENT_MAX_MS)
+        )
     val ambientTimeoutMs: StateFlow<Int> = _ambientTimeoutMs.asStateFlow()
 
     private val _quietEnabled = MutableStateFlow(prefs.getBoolean("quietEnabled", false))
     val quietEnabled: StateFlow<Boolean> = _quietEnabled.asStateFlow()
 
     /** minutes since midnight */
-    private val _quietStart = MutableStateFlow(prefs.getInt("quietStart", 23 * 60))
+    private val _quietStart = MutableStateFlow(prefs.getInt("quietStart", 23 * 60).coerceIn(0, 1439))
     val quietStart: StateFlow<Int> = _quietStart.asStateFlow()
 
-    private val _quietEnd = MutableStateFlow(prefs.getInt("quietEnd", 7 * 60))
+    private val _quietEnd = MutableStateFlow(prefs.getInt("quietEnd", 7 * 60).coerceIn(0, 1439))
     val quietEnd: StateFlow<Int> = _quietEnd.asStateFlow()
 
     private val _quietByDay = MutableStateFlow(prefs.getBoolean("quietByDay", false))
@@ -392,7 +554,10 @@ class Store private constructor(private val app: Context) {
     private val _quietDim = MutableStateFlow(prefs.getBoolean("quietDim", false))
     val quietDim: StateFlow<Boolean> = _quietDim.asStateFlow()
 
-    private val _quietDimPct = MutableStateFlow(prefs.getInt("quietDimPct", 12))
+    // A level saved before the slider's 10% minimum is lifted here; the saved value itself stays.
+    private val _quietDimPct = MutableStateFlow(
+        prefs.getInt("quietDimPct", 12).coerceIn(Limits.DIM_MIN_PCT, Limits.DIM_MAX_PCT)
+    )
     val quietDimPct: StateFlow<Int> = _quietDimPct.asStateFlow()
 
     private val _screenOffOnly = MutableStateFlow(prefs.getBoolean("screenOffOnly", false))
@@ -414,7 +579,10 @@ class Store private constructor(private val app: Context) {
     val batteryGuard: StateFlow<Boolean> = _batteryGuard.asStateFlow()
 
     private val _batteryMinPct =
-        MutableStateFlow(prefs.getInt("batteryMinPct", Limits.BATTERY_DEFAULT_PCT))
+        MutableStateFlow(
+            prefs.getInt("batteryMinPct", Limits.BATTERY_DEFAULT_PCT)
+                .coerceIn(Limits.BATTERY_MIN_PCT, Limits.BATTERY_MAX_PCT)
+        )
     val batteryMinPct: StateFlow<Int> = _batteryMinPct.asStateFlow()
 
     private val _saverGuard = MutableStateFlow(prefs.getBoolean("saverGuard", true))
@@ -449,7 +617,6 @@ class Store private constructor(private val app: Context) {
         MutableStateFlow(prefs.getInt("notificationBoostPct", 0).coerceIn(0, 100))
     val notificationBoostPct: StateFlow<Int> = _notificationBoostPct.asStateFlow()
 
-    private var lastGuardEffects: GuardEffects
     private val _suppression = MutableStateFlow<Suppression?>(null)
     val suppression: StateFlow<Suppression?> = _suppression.asStateFlow()
 
@@ -487,15 +654,22 @@ class Store private constructor(private val app: Context) {
     val learned: StateFlow<ConversationRef?> = _learned.asStateFlow()
 
     /**
-     * The last few notifications the listener looked at, newest first. Never persisted.
+     * The last few notifications the listener looked at, newest first, without their message text.
+     * Never persisted.
      *
-     * A [MessageInfo] carries the sender and the message body, so writing this list to disk would turn
-     * a debugging aid into a copy of the user's messages that outlives the process that needed it.
+     * A [MessageInfo] carries the sender and the chat, so writing this list to disk would turn
+     * a debugging aid into a record of the user's chats that outlives the process that needed it.
      * Losing the list whenever the listener restarts is the right trade: it only exists to answer "why
      * didn't my rule fire?" about a notification that just arrived.
      */
-    private val _recentPeeks = MutableStateFlow<List<MessageInfo>>(emptyList())
-    val recentPeeks: StateFlow<List<MessageInfo>> = _recentPeeks.asStateFlow()
+    private val _recentPeeks = MutableStateFlow<List<Peek>>(emptyList())
+    val recentPeeks: StateFlow<List<Peek>> = _recentPeeks.asStateFlow()
+    private val peekIds = java.util.concurrent.atomic.AtomicLong()
+
+    /** The app the inspector asked for a rule for; the Apps tab opens its editor and clears this. */
+    private val _ruleRequest = MutableStateFlow<String?>(null)
+    val ruleRequest: StateFlow<String?> = _ruleRequest.asStateFlow()
+    fun requestRuleFor(pkg: String?) { _ruleRequest.value = pkg }
 
     /**
      * When each rule last matched, keyed by [AppRule.id].
@@ -529,6 +703,7 @@ class Store private constructor(private val app: Context) {
 
     private var foregroundOverride: Pair<ForegroundMatch, JSONObject>? = null
 
+
     /**
      * The notification alert still meant to be on the array, if any.
      *
@@ -540,8 +715,12 @@ class Store private constructor(private val app: Context) {
     private var activeAlert: JSONObject? = null
     private var activeAlertSource: AlertSource? = null
     private var activeAlertOwner: String? = null
+    /** The rule whose flash is playing, so switching that rule off or deleting it can stop it. */
+    private var activeAlertRuleId: String? = null
     private var activeAlertFaceDownGated = false
     private var activeAlertScreenOffGated = false
+    /** Elapsed-realtime end of [activeAlert], also carried in it as "until"; 0 for none. */
+    private var activeAlertUntilElapsed = 0L
     private var alertExpiry: Runnable? = null
     private val activeNotifAlerts = PersistentNotifications()
     private var showingPersistent = false
@@ -552,6 +731,13 @@ class Store private constructor(private val app: Context) {
     private var rootTransition = false
     private var drivingTransport: Transport? = null
     private var drivingShizukuConnectionGeneration: Long? = null
+
+    /**
+     * Output that send() held dark because the Shizuku renderer was not confirmed yet (a read still
+     * running or late). Replayed once that same connection answers (finding 1); any later send
+     * replaces it, so a disable or a newer look always wins.
+     */
+    private var deferredShizukuOutput: DeferredShizukuOutput? = null
     private var handoffTarget: Transport? = null
     private var handoffSource: Transport? = null
     private var handoffSourceStatus: HelperStatus? = null
@@ -581,6 +767,8 @@ class Store private constructor(private val app: Context) {
     private var postExitCleanupDestinationInstanceId: String? = null
     private var postExitCleanupShizukuConnectionGeneration: Long? = null
     private var postExitCleanupInFlight = false
+    /** Immediate re-requests after a cleanup the destination saw while still lit (OBS-11). */
+    private var postExitCleanupReissues = 0
     private var coldDiscoveryPending: PendingOutput? = null
     private var coldDiscoveryGeneration = 0L
     private var coldDiscoveryGraceSatisfied = false
@@ -594,12 +782,101 @@ class Store private constructor(private val app: Context) {
     private var lastManualBlackClearRequestId =
         prefs.getLong("manualBlackClearRequestId", 0L)
 
-    private data class PendingOutput(
-        val enabled: Boolean,
-        val alert: JSONObject?,
-        val arm: Boolean,
-        val manualBlackClearRequestId: Long? = null,
+    /** Output held dark for one Shizuku connection, replayed after a newer complete read. */
+    private data class DeferredShizukuOutput(
+        val connectionGeneration: Long,
+        val readCount: Long,
     )
+
+    /**
+     * The ambient window the user last started: one record for every renderer and every lifecycle
+     * path (review 3 #3, #6). Documents carry its id and original deadline until it ends; a
+     * renderer opens it once per id, for the time left, so a delayed or repeated document can
+     * never extend it and a replacement renderer resumes it instead of staying dark. Ids are
+     * monotonic across app restarts within a boot, like the renderer they are compared with.
+     */
+    private val outputComposer = OutputComposer()
+
+    private val _ambientWindowUntil = MutableStateFlow(0L)
+    /**
+     * The open ambient window's elapsed-realtime deadline, or 0 when none is open. The Live hero
+     * animates the look only before it, as the LEDs do (FAIL-7).
+     */
+    val ambientWindowUntil: StateFlow<Long> = _ambientWindowUntil.asStateFlow()
+
+    private fun planOutputNow(startRequested: Boolean): OutputPlan =
+        outputComposer.plan(outputInputs(), startRequested).also {
+            _ambientWindowUntil.value = outputComposer.openWindow?.untilElapsed ?: 0L
+        }
+
+    /**
+     * The guard permissions the last send planned with. A re-check compares against these, not
+     * only the displayed reason, so Battery Saver changing privacy output behind an unchanged
+     * SCREEN_ON still sends (review 6 #2).
+     */
+    private var plannedGuardPermissions: GuardPermissions? = null
+
+    /**
+     * Everything a send decides from, sampled now (review 3): master, the top layer and its
+     * deadline, the guards and the look. Every lifecycle replay (discovery, handoff, deferral,
+     * root start) plans from this at replay time instead of carrying its own copy, so an older
+     * copy can never undo a newer change such as switching off.
+     */
+    private fun outputInputs(nowElapsed: Long = SystemClock.elapsedRealtime()) = OutputInputs(
+        master = _enabled.value,
+        alert = activeAlert,
+        alertIsPreview = alertIsPreview,
+        alertSource = activeAlertSource,
+        alertUntilElapsed = activeAlertUntilElapsed,
+        foreground = foregroundOverride?.second.takeIf { _enabled.value },
+        independent = chargingOverride ?: mediaOverride,
+        safetyGuardsDisabled = _safetyGuardsDisabled.value,
+        guards = guardState(),
+        priority = _priority.value,
+        ambient = _ambient.value,
+        ambientTimeoutMs = _ambientTimeoutMs.value,
+        dim = dimFactor(),
+        privacyRules = _privacyRules.value,
+        nowElapsed = nowElapsed,
+        alertIsBatteryWarning = activeAlertOwner == DeviceSignals.OWNER_LOW_BATTERY,
+    )
+
+    /**
+     * Opens a new ambient window from now when master is on and no guard holds the look back: the
+     * deliberate start. send(arm = true) does this itself; switching on calls it before root
+     * startup takes the routing, so the replay after startup carries the user's window (review 4
+     * #4).
+     */
+    private fun startAmbientWindow() {
+        planOutputNow(startRequested = true)
+    }
+
+    /** A finite alert or Test counts as active only until its own deadline (review 5 #6). */
+    private fun alertShowing(nowElapsed: Long = SystemClock.elapsedRealtime()): Boolean =
+        activeAlert != null && alertStillShowing(activeAlertUntilElapsed, nowElapsed)
+
+    /** Which lifecycle operation currently owns replay; a takeover invalidates the others. */
+    private val lifecycleOwner = LifecycleOwner()
+
+    /**
+     * Another lifecycle operation takes over routing. A cold discovery still sampling is
+     * abandoned, so its callback can't replay over the new owner (review 3 #1); the new owner's
+     * own replay sends the current intent.
+     */
+    private fun takeOverLifecycle(kind: LifecycleOwner.Kind) {
+        lifecycleOwner.takeOver(kind)
+        if (coldDiscoveryPending != null) {
+            coldDiscoveryPending = null
+            ++coldDiscoveryGeneration
+        }
+    }
+
+    /**
+     * A replay owed by a lifecycle operation. It holds no copy of the output: the replay sends
+     * the current [OutputPlan] as it is then. Only the one-shot manual cleanup request travels
+     * with it.
+     */
+    private data class PendingOutput(val manualBlackClearRequestId: Long? = null)
 
     /** Lifecycle hidden temporarily behind removal of a separate incompatible Shizuku process. */
     private data class SuspendedLifecycle(
@@ -616,14 +893,14 @@ class Store private constructor(private val app: Context) {
     private var incompatibleShizukuOverlay: SuspendedLifecycle? = null
 
     init {
-        Bridge.ensureFiles(app)
-        lastGuardEffects = guardState().effects(_quietDimPct.value)
-        _suppression.value = lastGuardEffects.ambient
+        Bridge.ensureFilesInBackground(app)
+        _suppression.value = guardState().suppression()
+        plannedGuardPermissions = guardState().permissions(dimFactor())
         // cheap clock/battery watch: quiet hours start and battery drops must take effect on their own
         main.post(object : Runnable {
             override fun run() {
                 refreshSuppression()
-                main.postDelayed(this, 30_000)
+                main.postDelayed(this, nextGuardCheckMs(System.currentTimeMillis()))
             }
         })
         // Screen and power state both change far too fast for the 30s tick to be the only watcher —
@@ -666,6 +943,8 @@ class Store private constructor(private val app: Context) {
                 addAction(Intent.ACTION_POWER_DISCONNECTED)
                 addAction(Intent.ACTION_BATTERY_CHANGED)
                 addAction(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+                addAction(Intent.ACTION_TIME_CHANGED)
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
             },
         )
         refreshChargingState()
@@ -673,20 +952,17 @@ class Store private constructor(private val app: Context) {
         // after a loss the ADB helper needs to be told to take over.
         shizuku.onAvailabilityChanged = {
             main.post {
-                if (shizuku.unresolvedIncompatibleRenderer.value) {
-                    holdForUnresolvedIncompatibleShizuku()
-                } else if (!resumeLifecycleIfPossible()) {
-                    if (_enabled.value && root.state.value == RootBackend.State.AVAILABLE) {
-                        incompatibleShizukuFenceRevision = null
-                        beginRootStart()
-                    } else {
-                        incompatibleShizukuFenceRevision = null
-                        pushCurrent(arm = false)
-                    }
-                }
+                // The fence's own renderer surviving lifts it (review 4 #2); a validated
+                // replacement can't free a fence whose own renderer is already gone.
+                if (!restoreSurvivingShizukuPrimary()) releaseUnfoundedShizukuFence()
+                routeAfterShizukuChange()
                 updateShizukuRecoveryNotice()
                 HiLightTile.refresh(app)
             }
+        }
+        // A status answer may confirm a renderer that send() had to hold dark (finding 1).
+        shizuku.onStatusRead = {
+            if (deferredShizukuOutput != null) refreshStatus()
         }
         shizuku.onConfirmedServiceExit = { exit ->
             main.post {
@@ -726,6 +1002,20 @@ class Store private constructor(private val app: Context) {
         // death left valid saved rules inert until the user edited one again.
         syncForegroundWatcher()
         deviceSignals.setMasterEnabled(_enabled.value)
+    }
+
+    /** Routes the current intent after Shizuku availability changed, through the normal paths. */
+    private fun routeAfterShizukuChange() {
+        if (shizuku.unresolvedIncompatibleRenderer.value) {
+            holdForUnresolvedIncompatibleShizuku()
+        } else if (!resumeLifecycleIfPossible()) {
+            incompatibleShizukuFenceRevision = null
+            if (_enabled.value && root.state.value == RootBackend.State.AVAILABLE) {
+                beginRootStart()
+            } else {
+                pushCurrent(arm = false)
+            }
+        }
     }
 
     // ------------------------------------------------------------------ transport selection
@@ -772,6 +1062,9 @@ class Store private constructor(private val app: Context) {
      */
     fun disconnectShizuku() {
         shizukuRecovery.forgetConnection()
+        // Disconnect is also the escape from a fence that waits on a renderer already gone, or
+        // on one that outlived it (review 4 #2).
+        if (!restoreSurvivingShizukuPrimary()) releaseUnfoundedShizukuFence()
         if (handoffTarget != null) {
             if (handoffSource == Transport.SHIZUKU &&
                 handoffSourceStatus?.rendererStale == true
@@ -794,12 +1087,7 @@ class Store private constructor(private val app: Context) {
             pushCurrent(arm = false)
             return
         }
-        val output = PendingOutput(
-            enabled = _enabled.value,
-            alert = activeAlert ?: foregroundOverride?.second,
-            arm = false,
-            manualBlackClearRequestId = pendingManualBlackClearRequestId,
-        )
+        val output = PendingOutput(pendingManualBlackClearRequestId)
         val to = destinationAfterSourceExit(Transport.SHIZUKU)
         if (source.blackClearUnreleasedFatal) {
             holdUnreleasedRendererDark(shizuku, source, output)
@@ -814,6 +1102,7 @@ class Store private constructor(private val app: Context) {
 
         // An incompatible service cannot produce the current release contract. Preserve its exact
         // ownership in Store, request removal, and let onConfirmedServiceExit advance the fence.
+        takeOverLifecycle(LifecycleOwner.Kind.HANDOFF)
         handoffSource = Transport.SHIZUKU
         handoffSourceStatus = source
         handoffShizukuConnectionGeneration = sourceGeneration
@@ -848,8 +1137,13 @@ class Store private constructor(private val app: Context) {
         syncForegroundWatcher()
         if (v && root.state.value == RootBackend.State.AVAILABLE &&
             !shizuku.unresolvedIncompatibleRenderer.value
-        ) beginRootStart()
-        else pushCurrent()
+        ) {
+            // Switching on is the user's start even when root startup takes the routing (review
+            // 4 #4): the window runs from now, and startup's replay carries it. Automatic root
+            // starts open nothing.
+            startAmbientWindow()
+            beginRootStart()
+        } else pushCurrent()
         updateShizukuRecoveryNotice()
         HiLightTile.refresh(app)
     }
@@ -944,13 +1238,14 @@ class Store private constructor(private val app: Context) {
         pushCurrent()
     }
 
-    fun setQuietDim(dim: Boolean, pct: Int = _quietDimPct.value) {
+    /** [pct] is null when only the switch moved, which leaves the saved level alone. */
+    fun setQuietDim(dim: Boolean, pct: Int? = null) {
         _quietDim.value = dim
-        _quietDimPct.value = pct.coerceIn(2, 40)
-        prefs.edit()
-            .putBoolean("quietDim", dim)
-            .putInt("quietDimPct", _quietDimPct.value)
-            .apply()
+        pct?.let { _quietDimPct.value = it.coerceIn(Limits.DIM_MIN_PCT, Limits.DIM_MAX_PCT) }
+        prefs.edit().apply {
+            putBoolean("quietDim", dim)
+            if (pct != null) putInt("quietDimPct", _quietDimPct.value)
+        }.apply()
         pushCurrent()
     }
 
@@ -1113,7 +1408,15 @@ class Store private constructor(private val app: Context) {
         _respectDnd.value = v
         if (deviceSignals.settings.value.chargingEnabled) refreshChargingState()
         prefs.edit().putBoolean("respectDnd", v).apply()
-        refreshPersistentNotifications()
+        onDndChanged()
+    }
+
+    /** Ends a flash that could not start now because of Do Not Disturb. A Test and the DND signal stay. */
+    private fun onDndChanged() {
+        if (activeAlertSource == AlertSource.NOTIFICATION && activeAlertOwner != DeviceSignals.OWNER_DND &&
+            _respectDnd.value && deviceSignals.shouldSuppressForDnd
+        ) cancelAlert()
+        else refreshPersistentNotifications()
     }
 
     fun setSafetyGuardsDisabled(disabled: Boolean) {
@@ -1177,24 +1480,22 @@ class Store private constructor(private val app: Context) {
         }
         // Rewriting the slot where it stands, rather than dropping it and appending, keeps an edited
         // card where the user left it instead of sending it to the bottom of the list.
-        val out = ArrayList<AppRule>(_rules.value.size + 1)
-        var placed = false
-        for (existing in _rules.value) {
-            if (existing.id in stale) {
-                if (!placed) {
-                    out += incoming
-                    placed = true
-                }
-            } else {
-                out += existing
-            }
-        }
-        if (!placed) out += incoming
-        _rules.value = out
+        _rules.value = replaceInPlace(_rules.value, stale, incoming) { it.id }
         saveRules()
-        // The old snapshot must not keep playing after a rule is disabled or edited.
         if (activeNotifAlerts.removeRules(stale)) cycleActiveNotificationAlert()
+        if (activeAlertRuleId in stale) activeAlertRuleId = incoming.id
+        stopFlashOfRuleTurnedOff()
         syncForegroundWatcher()
+    }
+
+    /**
+     * The master switch and every device-signal switch stop the flash they own; a rule switched off or
+     * deleted does the same, instead of playing on for up to its full duration. Any other edit (colour,
+     * pattern, length) leaves it be: the new look shows from the next notification.
+     */
+    private fun stopFlashOfRuleTurnedOff() {
+        val id = activeAlertRuleId ?: return
+        if (_rules.value.none { it.id == id && it.enabled }) cancelAlert()
     }
 
     /** Moves only within an app group. List order is the tie-breaker among matching rules. */
@@ -1223,10 +1524,21 @@ class Store private constructor(private val app: Context) {
         return merged
     }
 
-    fun removeRule(rule: AppRule) {
+    /** Removes [rule] and returns where it was, so an Undo can put it back there. */
+    fun removeRule(rule: AppRule): Int {
+        val index = _rules.value.indexOfFirst { it.id == rule.id }
         _rules.value = _rules.value.filterNot { it.id == rule.id }
         saveRules()
         if (activeNotifAlerts.removeRules(setOf(rule.id))) cycleActiveNotificationAlert()
+        stopFlashOfRuleTurnedOff()
+        syncForegroundWatcher()
+        return index
+    }
+
+    /** Undo for [removeRule]: re-inserts [rule] at [index] unless a rule with its id came back. */
+    fun restoreRule(rule: AppRule, index: Int) {
+        _rules.value = reinsert(_rules.value, rule, index) { it.id == rule.id } ?: return
+        saveRules()
         syncForegroundWatcher()
     }
 
@@ -1243,16 +1555,22 @@ class Store private constructor(private val app: Context) {
     }
 
     fun upsertPrivacyRule(rule: PrivacyRule, replacing: PrivacyRule? = null) {
-        val stale = setOfNotNull(replacing?.id, rule.id)
-        val out = _privacyRules.value.filterNot { it.id in stale }.toMutableList()
-        out += rule
-        _privacyRules.value = out
+        // In place, as for app rules: switching a card on or off must not send it to the bottom.
+        _privacyRules.value = replaceInPlace(_privacyRules.value, setOfNotNull(replacing?.id, rule.id), rule) { it.id }
         savePrivacyRules()
         pushCurrent(arm = false)
     }
 
-    fun removePrivacyRule(rule: PrivacyRule) {
+    fun removePrivacyRule(rule: PrivacyRule): Int {
+        val index = _privacyRules.value.indexOfFirst { it.id == rule.id }
         _privacyRules.value = _privacyRules.value.filterNot { it.id == rule.id }
+        savePrivacyRules()
+        pushCurrent(arm = false)
+        return index
+    }
+
+    fun restorePrivacyRule(rule: PrivacyRule, index: Int) {
+        _privacyRules.value = reinsert(_privacyRules.value, rule, index) { it.id == rule.id } ?: return
         savePrivacyRules()
         pushCurrent(arm = false)
     }
@@ -1267,8 +1585,15 @@ class Store private constructor(private val app: Context) {
 
     fun applyPreset(preset: Preset) = setAmbient(preset.ambient)
 
-    fun deletePreset(preset: Preset) {
+    fun deletePreset(preset: Preset): Int {
+        val index = _presets.value.indexOfFirst { it.name == preset.name }
         _presets.value = _presets.value.filterNot { it.name == preset.name }
+        persistPresets()
+        return index
+    }
+
+    fun restorePreset(preset: Preset, index: Int) {
+        _presets.value = reinsert(_presets.value, preset, index) { it.name == preset.name } ?: return
         persistPresets()
     }
 
@@ -1336,6 +1661,7 @@ class Store private constructor(private val app: Context) {
     fun forgetConversations() {
         onMain {
             _conversations.value = emptyList()
+            unsavedConversations.clear()
             conversationsDirty = false
             prefs.edit().putString("conversations", JSONArray().toString()).apply()
         }
@@ -1365,12 +1691,21 @@ class Store private constructor(private val app: Context) {
     fun startLearning(pkg: String) {
         _learned.value = null
         _learnTarget.value = pkg
+        main.removeCallbacks(learnTimeout)
+        main.postDelayed(learnTimeout, LEARN_TIMEOUT_MS)
     }
 
-    /** Stops waiting. The UI must call this when it leaves the screen; nothing times out on its own. */
+    /** Stops waiting. The UI must call this when it leaves the screen; [learnTimeout] is the fallback. */
     fun stopLearning() {
+        main.removeCallbacks(learnTimeout)
         _learnTarget.value = null
     }
+
+    /**
+     * Ends a wait nothing answered: access can be granted while the listener is not running, and an
+     * app may post only notifications that name no chat. The dialog then offers the button again.
+     */
+    private val learnTimeout = Runnable { _learnTarget.value = null }
 
     /** Drops the captured chat once the UI has read it. */
     fun clearLearned() {
@@ -1391,10 +1726,30 @@ class Store private constructor(private val app: Context) {
      * Called for every notification, including the ones no rule wanted — a peek that matched nothing
      * is the interesting one when the user is asking why their rule stayed quiet.
      */
-    fun notePeek(info: MessageInfo) {
+    fun notePeek(info: MessageInfo): Long {
+        val id = peekIds.incrementAndGet()
         onMain {
-            _recentPeeks.value = (listOf(info) + _recentPeeks.value).take(MAX_PEEKS)
+            _recentPeeks.value = (listOf(Peek(id, info.copy(text = null))) + _recentPeeks.value).take(MAX_PEEKS)
         }
+        return id
+    }
+
+    /**
+     * Records what HiLight decided for the arrival [notePeek] named [peek].
+     *
+     * Queued like the peek itself, so it lands after it. An arrival that has left the list, or a
+     * list emptied because notification access went, takes no late answer.
+     */
+    fun notePeekOutcome(peek: Long, outcome: PeekOutcome) {
+        if (peek == 0L) return
+        onMain {
+            _recentPeeks.value = _recentPeeks.value.map { if (it.id == peek) it.copy(outcome = outcome) else it }
+        }
+    }
+
+    /** Empties the inspector once HiLight may no longer read notifications. */
+    fun forgetPeeks() {
+        onMain { _recentPeeks.value = emptyList() }
     }
 
     /**
@@ -1407,8 +1762,9 @@ class Store private constructor(private val app: Context) {
     fun noteConversation(info: MessageInfo) {
         onMain {
             // A summary is the app's own "3 new messages" wrapper. It stands for no single chat and
-            // its title is usually just the app name, so remembering it only puts junk in the picker.
-            if (info.isGroupSummary || info.isOngoing) return@onMain
+            // its title is usually just the app name, so remembering it only puts junk in the picker;
+            // the same goes for scores, downloads and other plainly non-chat titles (UX-2).
+            if (!info.isOfferedAsChat) return@onMain
             // Anything with a name is worth keeping, even from an app that never adopted
             // MessagingStyle: Slack and Discord put the chat in the title and nowhere else, so
             // insisting on info.isConversation here would leave their rules with nothing to pick
@@ -1420,8 +1776,17 @@ class Store private constructor(private val app: Context) {
             // that nothing downstream — including the rule the user is about to create — has to know.
             val ref = info.toRef()?.let { r -> r.copy(key = r.key?.takeIf { it.isNotBlank() }) }
                 ?: return@onMain
+            // C-6: a title from an app that isn't a chat and has no rule may be message content.
+            // It is still offered in the picker, but only for this run of the app; nothing writes
+            // it to prefs, where cloud backup or a lost phone would expose it.
+            unsavedConversations.note(
+                ref,
+                persistable = info.isConversation || _rules.value.any { it.pkg == ref.pkg },
+                before = _conversations.value,
+            )
             captureLearned(ref)
-            val merged = withConversation(_conversations.value, ref)
+            val merged = mergeConversation(_conversations.value, ref)
+            unsavedConversations.prune(merged)
             if (merged == _conversations.value) return@onMain
             _conversations.value = merged
             conversationsDirty = true
@@ -1454,7 +1819,7 @@ class Store private constructor(private val app: Context) {
     private fun captureLearned(ref: ConversationRef) {
         if (_learnTarget.value != ref.pkg) return
         _learned.value = ref
-        _learnTarget.value = null
+        stopLearning()
     }
 
     /**
@@ -1506,54 +1871,6 @@ class Store private constructor(private val app: Context) {
         return healed
     }
 
-    /**
-     * [list] with [incoming] folded in, newest first and capped.
-     *
-     * Which row a sighting belongs to is decided by the same ladder the matcher climbs: two keys settle
-     * it outright, and only when one side has none does the normalised name get a say. Exactly one row
-     * is ever updated, which is what stops a keyless sighting from merging two chats that their keys
-     * had told apart — two contacts really can be saved under the same name.
-     */
-    private fun withConversation(
-        list: List<ConversationRef>,
-        incoming: ConversationRef,
-    ): List<ConversationRef> {
-        val slot = list.indexOfFirst { old ->
-            if (old.pkg != incoming.pkg) return@indexOfFirst false
-            // Two keys settle it outright: equal is the same chat, different is a different chat
-            // whatever the two names happen to say.
-            if (incoming.key != null && old.key != null) return@indexOfFirst incoming.key == old.key
-            sameName(incoming, old)
-        }
-        val out = ArrayList<ConversationRef>(list.size + 1)
-        list.forEachIndexed { i, old ->
-            if (i == slot) {
-                // The newer sighting owns the name and the group flag — a renamed contact should show
-                // its new name in the picker — while the timestamp only ever moves forward and a key,
-                // once learned, is never handed back: it is the one matcher a rename cannot break.
-                out += incoming.copy(
-                    key = incoming.key ?: old.key,
-                    lastSeenMs = maxOf(incoming.lastSeenMs, old.lastSeenMs),
-                )
-                return@forEachIndexed
-            }
-            // A keyed sighting also clears out the keyless row the same chat left behind from before
-            // its app got round to posting a shortcutId. That row would otherwise sit in the picker as
-            // a second, weaker copy of one chat, with nothing on screen to say which of the two will
-            // still work once the contact is renamed.
-            val redundant = incoming.key != null && old.key == null &&
-                old.pkg == incoming.pkg && sameName(incoming, old)
-            if (!redundant) out += old
-        }
-        if (slot < 0) out += incoming
-        return out.sortedByDescending { it.lastSeenMs }.take(ConversationRef.MAX_REMEMBERED)
-    }
-
-    /** Names compared exactly as the matcher compares them, so the picker agrees with what will fire. */
-    private fun sameName(a: ConversationRef, b: ConversationRef): Boolean {
-        val n = ConversationMatch.normalise(a.name)
-        return n.isNotEmpty() && n == ConversationMatch.normalise(b.name)
-    }
 
     /**
      * Queues the one write this burst of notifications needs.
@@ -1605,21 +1922,17 @@ class Store private constructor(private val app: Context) {
 
     // ------------------------------------------------------------------ light output
 
-    /** The highest layer that should currently be showing: alert, else override, else charging, else media, else ambient. */
-    fun pushCurrent(arm: Boolean = true) =
-        send(
-            _enabled.value || chargingOverride != null ||
-                (_mediaSyncEnabled.value && mediaTracker.currentMedia.value?.isPlaying == true),
-            activeAlert ?: foregroundOverride?.second ?: chargingOverride ?: mediaOverride,
-            arm,
-        )
+    /** The highest layer that should currently be showing: alert, else override, else ambient. */
+    fun pushCurrent(arm: Boolean = true) = send(arm = arm)
 
-    /** Fires an alert for a notification rule. */
+    /** Fires a one-shot alert, then falls back to the override/ambient layer. */
     fun fireAlert(
         rule: AppRule,
         notifKey: String? = null,
         owner: String? = notifKey?.let { "notification:$it" },
         notifPkg: String? = null,
+        peek: Long = 0L,
+        takeTurn: Boolean = true,
     ) {
         // The notification listener calls this from its own thread, while the alert slot below, its
         // expiry callback and every other push are main-thread state. Hopping once here keeps the top
@@ -1628,34 +1941,30 @@ class Store private constructor(private val app: Context) {
         // stuck on. The bridge write this ends in already happens on main for every slider the user
         // moves, so it is not a new cost.
         if (Looper.myLooper() != main.looper) {
-            main.post { runCatching { fireAlert(rule, notifKey, owner, notifPkg) }.onFailure { Log.w(TAG, "alert failed", it) } }
+            main.post { runCatching { fireAlert(rule, notifKey, owner, notifPkg, peek, takeTurn) }.onFailure { Log.w(TAG, "alert failed", it) } }
             return
         }
-        if (!_enabled.value) return
-        if (rule.onlyWhenScreenOff && screenOn()) return
-        if (rule.stopWhenUnlocked && isUnlocked()) return
-        if (_respectDnd.value && deviceSignals.shouldSuppressForDnd) return
-        // NotificationTrigger checks this before posting here, and main checks again because the
-        // phone can be lifted during that hop. Unknown or stale sensor state always fails closed.
-        if (rule.onlyWhenFaceDown && !isFaceDownNow()) return
-        val color = if (rule.randomColor) randomColor() else rule.color
-
+        // The inspector is told here, where the alert is refused or taken, so it cannot say one
+        // thing while this does another.
+        val blocked = alertBlock(rule)
+        notePeekOutcome(peek, PeekOutcome(blocked ?: PeekVerdict.REQUESTED, RuleKind.of(rule)))
         if (rule.stayUntilDismissed && !notifKey.isNullOrEmpty()) {
-            activeNotifAlerts.post(ActiveNotificationAlert(notifKey, rule, color))
-            cycleActiveNotificationAlert()
+            // A quiet window or battery pause can end before the notification is dismissed.
+            // Keep eligible turns queued. The selector checks all guards again on every turn.
+            if (blocked != null && blocked !in setOf(
+                    PeekVerdict.QUIET_HOURS, PeekVerdict.LOW_BATTERY, PeekVerdict.POWER_SAVER,
+                )) return
+            val color = if (rule.randomColor) randomColor() else rule.color
+            activeNotifAlerts.post(ActiveNotificationAlert(notifKey, rule, color), takeTurn)
+            if (takeTurn || !showingPersistent) cycleActiveNotificationAlert()
             return
         }
-
-        // Quiet hours and the battery rules silence a flash; the global "only while the screen is
-        // off" switch does not. That switch governs the always-on look, and letting it block here
-        // killed every per-app colour for as long as the screen was on. Per-rule
-        // AppRule.onlyWhenScreenOff is how a rule asks to flash only on a dark screen.
-        if (guardState().alertSuppression() != null) return
+        if (blocked != null) return
         if (notifKey != null) activeNotifAlerts.remove(notifKey)
         holdAlert(
             alert = Bridge.lookAlertJson(
                 id = Bridge.nextAlertId(),
-                look = rule.effectiveLook(color, _notificationBoostPct.value),
+                look = litLook(rule),
                 durationMs = rule.durationMs,
                 source = AlertSource.NOTIFICATION,
             ),
@@ -1666,7 +1975,24 @@ class Store private constructor(private val app: Context) {
             faceDownGated = rule.onlyWhenFaceDown,
             screenOffGated = rule.onlyWhenScreenOff,
             owner = owner,
+            ruleId = rule.id,
         )
+    }
+
+    /** Why [rule]'s alert may not start right now, or null if it may. */
+    private fun alertBlock(rule: AppRule): PeekVerdict? {
+        if (!_enabled.value) return PeekVerdict.HILIGHT_OFF
+        if (rule.onlyWhenScreenOff && screenOn()) return PeekVerdict.SCREEN_ON
+        if (rule.stopWhenUnlocked && isUnlocked()) return PeekVerdict.UNLOCKED
+        if (_respectDnd.value && deviceSignals.shouldSuppressForDnd) return PeekVerdict.DO_NOT_DISTURB
+        // NotificationTrigger checks this before posting here, and main checks again because the
+        // phone can be lifted during that hop. Unknown or stale sensor state always fails closed.
+        if (rule.onlyWhenFaceDown && !isFaceDownNow()) return PeekVerdict.NOT_FACE_DOWN
+        // Quiet hours and the battery rules silence a flash; the global "only while the screen is
+        // off" switch does not. That switch governs the always-on look, and letting it block here
+        // killed every per-app colour for as long as the screen was on. Per-rule
+        // AppRule.onlyWhenScreenOff is how a rule asks to flash only on a dark screen.
+        return guardState().alertSuppression()?.asVerdict()
     }
 
     /**
@@ -1742,7 +2068,12 @@ class Store private constructor(private val app: Context) {
             activeAlert = current.alertJson(
                 Bridge.nextAlertId(), _notifAlternateIntervalMs.value, _notificationBoostPct.value,
             )
-            send(_enabled.value, activeAlert, arm = false)
+            activeAlertRuleId = current.rule.id
+            activeAlertUntilElapsed = stampAlertDeadline(
+                checkNotNull(activeAlert), SystemClock.elapsedRealtime(),
+                _notifAlternateIntervalMs.value + NOTIFICATION_HANDOFF_MS,
+            )
+            send(arm = false)
         } else if (showingPersistent || restore) {
             if (showingPersistent) clearAlertSlot()
             pushCurrent(arm = false)
@@ -1773,20 +2104,26 @@ class Store private constructor(private val app: Context) {
         faceDownGated: Boolean = false,
         screenOffGated: Boolean = false,
         owner: String? = null,
+        previewKey: String? = null,
+        ruleId: String? = null,
     ) {
         stopNotifAlternation()
         showingPersistent = false
+        activeAlertUntilElapsed = stampAlertDeadline(alert, SystemClock.elapsedRealtime(), durationMs)
         activeAlert = alert
         activeAlertSource = source
         activeAlertOwner = owner
+        activeAlertRuleId = ruleId
         activeAlertFaceDownGated = faceDownGated
         activeAlertScreenOffGated = screenOffGated
         alertIsPreview = preview != null
         _previewLook.value = preview
+        _previewKey.value = previewKey
+        _previewRun.value = preview?.let { PreviewRun(activeAlertUntilElapsed - durationMs, durationMs.toLong()) }
         // A preview is a deliberate "show me this now", so it lights the array even with the master
         // switch off, which is what the Test buttons have always done. Notification alerts get here
         // only once fireAlert has confirmed the switch is on.
-        send(_enabled.value || preview != null, alert, arm)
+        send(arm = arm)
         alertExpiry?.let { main.removeCallbacks(it) }
         val r = Runnable {
             alertExpiry = null
@@ -1801,15 +2138,19 @@ class Store private constructor(private val app: Context) {
         alertExpiry = null
         showingPersistent = false
         activeAlert = null
+        activeAlertUntilElapsed = 0L
         activeAlertSource = null
         activeAlertOwner = null
+        activeAlertRuleId = null
         activeAlertFaceDownGated = false
         activeAlertScreenOffGated = false
         alertIsPreview = false
         _previewLook.value = null
+        _previewKey.value = null
+        _previewRun.value = null
     }
 
-    /** Return to eligible pending notifications or the underlying look without re-arming it. */
+    /** Restore the next eligible turn or underlying look without extending the ambient window. */
     private fun releaseAlert() {
         clearAlertSlot()
         cycleActiveNotificationAlert(restore = true)
@@ -1834,12 +2175,11 @@ class Store private constructor(private val app: Context) {
             pushCurrent(arm = false)
             return
         }
-        val match = ForegroundMatch(pkg, rule)
-        if (foregroundOverride?.first == match) return
-        val color = if (rule.randomColor) randomColor() else rule.color
-        foregroundOverride = match to Bridge.lookAlertJson(
+        val current = foregroundOverride?.first
+        if (!foregroundHoldNeedsUpdate(current?.pkg, current?.rule, pkg, rule)) return
+        foregroundOverride = ForegroundMatch(pkg, rule) to Bridge.lookAlertJson(
             id = Bridge.nextAlertId(),
-            look = rule.effectiveLook(color),
+            look = litLook(rule),
             durationMs = 0,                 // hold until cleared
             source = AlertSource.FOREGROUND,
         )
@@ -1853,11 +2193,25 @@ class Store private constructor(private val app: Context) {
     private val _previewLook = MutableStateFlow<Ambient?>(null)
     val previewLook: StateFlow<Ambient?> = _previewLook.asStateFlow()
 
-    fun previewLook(look: Ambient, durationMs: Int = 4000) {
+    /** What started the running preview, so the button that did can stop it; null for none. */
+    private val _previewKey = MutableStateFlow<String?>(null)
+    val previewKey: StateFlow<String?> = _previewKey.asStateFlow()
+
+    /** When the running preview started and how long it plays; null for none. */
+    private val _previewRun = MutableStateFlow<PreviewRun?>(null)
+    val previewRun: StateFlow<PreviewRun?> = _previewRun.asStateFlow()
+
+    fun previewLook(look: Ambient, durationMs: Int = 4000, key: String? = null) {
         holdAlert(
             Bridge.lookAlertJson(Bridge.nextAlertId(), look, durationMs, AlertSource.PREVIEW),
-            durationMs, arm = true, preview = look, source = AlertSource.PREVIEW,
+            durationMs, arm = true, preview = look, source = AlertSource.PREVIEW, previewKey = key,
         )
+    }
+
+    /** The look [rule] lights with now: the one path for its alert, its while-open hold and Test. */
+    fun litLook(rule: AppRule): Ambient = rule.litLook(::randomColor).let { look ->
+        if (rule.trigger == Trigger.NOTIFICATION) look.copy(notificationBoostPct = _notificationBoostPct.value)
+        else look
     }
 
     internal fun cancelOwnedAlert(owner: String) {
@@ -1869,20 +2223,41 @@ class Store private constructor(private val app: Context) {
     }
 
     internal fun showDeviceSignal(owner: String, look: Ambient, durationMs: Int): Boolean {
-        if (!_enabled.value || guardState().alertSuppression() != null) return false
+        val guards = guardState().let { if (owner == DeviceSignals.OWNER_LOW_BATTERY) it.forBatteryWarning() else it }
+        if (!_enabled.value || guards.alertSuppression() != null) return false
         if (owner != DeviceSignals.OWNER_DND && _respectDnd.value && deviceSignals.shouldSuppressForDnd) return false
         // Background indicators must not cut short a message or a deliberate preview.
-        if (activeAlert != null && activeAlertOwner != owner) return false
+        if (alertShowing() && activeAlertOwner != owner) return false
         val duration = durationMs.coerceIn(250, Limits.RULE_MAX_MS)
+        val next = Bridge.lookAlertJson(Bridge.nextAlertId(), look, duration, AlertSource.NOTIFICATION)
+        // A signal refreshed while it plays (a ringing call) is renewed, not restarted: a new id
+        // would reset the animation every refresh, visibly for effects whose period doesn't divide it.
+        val renewed = activeAlert?.takeIf { activeAlertOwner == owner && alertShowing() }
+            ?.let { Bridge.renewedAlertJson(it, next, Bridge.nextAlertId()) }
         holdAlert(
-            Bridge.lookAlertJson(Bridge.nextAlertId(), look, duration, AlertSource.NOTIFICATION),
+            renewed ?: next,
             duration, arm = false, preview = null, source = AlertSource.NOTIFICATION,
             owner = owner,
         )
         return true
     }
 
-    internal fun hasActiveAlert(): Boolean = activeAlert != null
+    internal fun hasActiveAlert(): Boolean = alertShowing()
+
+    /**
+     * What the main style is doing now, for the tile. While an alert or a while-open rule lights the
+     * LEDs the light time does not count as over, so a tap then still switches HiLight off.
+     */
+    internal fun mainLightNow(nowElapsed: Long = SystemClock.elapsedRealtime()): MainLight = mainLight(
+        connected = isRendererConnectedForUi(_status.value),
+        enabled = _enabled.value,
+        suppressed = _suppression.value != null,
+        resting = _status.value.resting,
+        pattern = _ambient.value.pattern,
+        timedOut = !alertShowing(nowElapsed) && foregroundOverride == null &&
+            chargingOverride == null && mediaOverride == null &&
+            nowElapsed >= mainStyleLitUntil(_status.value, _ambientWindowUntil.value, nowElapsed),
+    )
 
     /** One-off preview used by the Test buttons. */
     fun preview(pattern: Pattern, color: Int, speedMs: Int, brightness: Float, durationMs: Int = 4000) {
@@ -1943,7 +2318,7 @@ class Store private constructor(private val app: Context) {
             put("pattern", "custom")
             put("level", pct)
             put("breathe", sig.chargingBreathe && pct < sig.fullPercent)
-            put("color", (if (pct >= sig.fullPercent) sig.chargedColor else sig.chargingColor).toUInt().toLong())
+            put("color", (if (pct >= sig.fullPercent) sig.chargedColor else chargingColorAt(sig, pct)).toUInt().toLong())
             put("colors", JSONArray().also { a -> gaugeLook.perLed.forEach { a.put(it.toUInt().toLong()) } })
             put("durationMs", 0)
             put("speedMs", 2000)
@@ -2070,22 +2445,30 @@ class Store private constructor(private val app: Context) {
      * it starts a fresh auto-off window. The duty-cycle guard still bounds the total.
      */
     fun refreshSuppression(armOnRelease: Boolean = false) {
-        val was = lastGuardEffects
-        val now = guardState().effects(_quietDimPct.value)
-        if (was == now) return
-        lastGuardEffects = now
-        _suppression.value = now.ambient
-        val released = was.ambient != null && now.ambient == null
-        pushCurrent(arm = armOnRelease && released)
-        if (was.ambient != now.ambient) HiLightTile.refresh(app)
+        val guards = guardState()
+        val action = guardRefresh(
+            _suppression.value, plannedGuardPermissions, guards, armOnRelease, dimFactor(),
+        )
+        if (action == GuardRefresh.NONE) return
+        _suppression.value = guards.suppression()
+        pushCurrent(arm = action == GuardRefresh.SEND_AND_ARM)
+        HiLightTile.refresh(app)
     }
 
+    /**
+     * Sends the current [OutputPlan] wherever routing allows. [arm] is a deliberate start: it opens
+     * a new ambient window when master is on and no guard holds the look back. Switching off or a
+     * guard ends the window here, before any lifecycle branch can hold the request (review 3 #6,
+     * review 5 #4); a Test shown through a guard never keeps one open (review 5 #1).
+     */
     private fun send(
-        enabled: Boolean,
-        alert: JSONObject?,
         arm: Boolean = true,
         manualBlackClearRequestId: Long? = null,
     ) {
+        val plan = planOutputNow(startRequested = arm)
+        plannedGuardPermissions = plan.inputs.guards.permissions(plan.inputs.dim)
+        val (enabled, alert) = plan.intent
+        deferredShizukuOutput = null
         if (shizuku.unresolvedIncompatibleRenderer.value) {
             val previousRequestId = pendingHandoff?.manualBlackClearRequestId
             val nextRequestId = coalescedManualCleanupRequestId(
@@ -2094,7 +2477,7 @@ class Store private constructor(private val app: Context) {
                 replacementHasAlert = enabled && alert != null,
                 replacementRequestId = manualBlackClearRequestId,
             )
-            pendingHandoff = PendingOutput(enabled, alert, arm, nextRequestId)
+            pendingHandoff = PendingOutput(nextRequestId)
             holdForUnresolvedIncompatibleShizuku()
             return
         }
@@ -2107,23 +2490,13 @@ class Store private constructor(private val app: Context) {
                 replacementHasAlert = enabled && alert != null,
                 replacementRequestId = manualBlackClearRequestId,
             )
-            pendingHandoff = PendingOutput(enabled, alert, arm, nextRequestId)
+            pendingHandoff = PendingOutput(nextRequestId)
             return
         }
         // quiet hours and the battery guard override the master switch, and hand the array back to
         // the system rather than merely blanking it, so the system's own alerts still work
-        val guards = guardState()
-        val effects = guards.effects(_quietDimPct.value)
-        lastGuardEffects = effects
-        _suppression.value = effects.ambient
-        // A transient top layer lights through the global screen-off switch. A finite manual preview
-        // also bypasses face-down-only so a person can test while looking at the screen; notification
-        // alerts, privacy output and every non-orientation guard remain fully gated.
-        val blocked = guards.outputSuppression(
-            hasTransientAlert = activeAlert != null,
-            activeAlertSource = activeAlertSource,
-        )
-        val rendererEnabled = enabled && blocked == null
+        _suppression.value = plan.suppression    // the UI still explains the always-on look
+        val rendererEnabled = plan.rendererEnabled
         val effectiveManualRequestId = coalescedManualCleanupRequestId(
             currentRequestId = pendingManualBlackClearRequestId,
             replacementEnabled = rendererEnabled,
@@ -2133,8 +2506,7 @@ class Store private constructor(private val app: Context) {
         if (pendingManualBlackClearRequestId != null && effectiveManualRequestId == null) {
             abandonManualCleanupRequest(pendingManualBlackClearRequestId)
         }
-        val privacyAllowed = enabled && effects.alert == null &&
-            _privacyRules.value.any { it.enabled }
+        val wantsOutput = pushMayLight(rendererEnabled, plan.privacyAllowed)
         val active = backend()
         val previous = drivingTransport
         if (handoffTarget != null) {
@@ -2148,88 +2520,110 @@ class Store private constructor(private val app: Context) {
             if (previousRequestId != null && nextRequestId != previousRequestId) {
                 abandonManualCleanupRequest(previousRequestId)
             }
-            pendingHandoff = PendingOutput(enabled, alert, arm, nextRequestId)
+            pendingHandoff = PendingOutput(nextRequestId)
             resumeLifecycleIfPossible()
             return
         }
-        val activeStatus = active.status()
+        coldDiscoveryPending?.let { discovering ->
+            // Discovery owns routing until its samples finish (review 2 #1). A send made meanwhile,
+            // even one that could see a whole heartbeat, only replaces what the callback replays,
+            // so switching off can't be undone by the earlier, enabled request.
+            coldDiscoveryPending = PendingOutput(
+                coalescedManualCleanupRequestId(
+                    currentRequestId = discovering.manualBlackClearRequestId,
+                    replacementEnabled = rendererEnabled,
+                    replacementHasAlert = rendererEnabled && alert != null,
+                    replacementRequestId = effectiveManualRequestId,
+                ),
+            )
+            return
+        }
+        val activeStatus = active.cachedStatus()
         val bridgeStatus = if (active.transport == Transport.ADB ||
             active.transport == Transport.ROOT
-        ) activeStatus else Bridge.readStatus(app)
+        ) activeStatus else Bridge.readStatus(app, Bridge.STATUS_REUSE_MS)
         if (bridgeStatus.identityResolved) coldBridgeAbsenceConfirmed = false
         val unresolvedNeedsDiscovery = !bridgeStatus.identityResolved &&
             !(coldBridgeAbsenceConfirmed && bridgeStatus.pid <= 0)
         if (!coldDiscoveryGraceSatisfied && unresolvedNeedsDiscovery
         ) {
             beginColdBridgeDiscovery(
-                PendingOutput(enabled, alert, arm, effectiveManualRequestId),
+                PendingOutput(effectiveManualRequestId),
             )
             return
         }
         coldDiscoveryGraceSatisfied = false
-        if ((active.transport == Transport.ADB || active.transport == Transport.ROOT) &&
-            !activeStatus.identityResolved
-        ) {
-            // Three unresolved reads can prove only that no complete heartbeat was available, not
-            // that it is safe to target cached identity or leave visible state for a future helper.
-            drivingTransport = null
-            _activeTransport.value = active.transport
-            _status.value = activeStatus
-            return
-        }
-        if (rendererEnabled &&
-            (active.transport == Transport.ADB || active.transport == Transport.ROOT) &&
-            !isSafeBridgeVisibleTarget(active.transport, activeStatus)
-        ) {
-            val idle = Bridge.stateJson(
-                false, _priority.value, _ambient.value, null, _ambientTimeoutMs.value,
-                arm = false, dim = dimFactor(), privacyRules = emptyList(),
-                privacyObserverEnabled = false, privacyOutputEnabled = false,
-                stateRevision = ++stateRevision,
-            )
-            Bridge.writeState(app, idle)
-            lastTargetedBridgeInstanceId = null
-            lastTargetedBridgeTransport = null
-            drivingTransport = null
-            _activeTransport.value = active.transport
-            _status.value = activeStatus
-            return
-        }
         val activeShizukuGeneration = if (active.transport == Transport.SHIZUKU) {
             currentShizukuConnectionGeneration()
         } else {
             null
         }
-        if (rendererEnabled && active.transport == Transport.SHIZUKU &&
-            (!rendererConnectedForUi(activeStatus, lifecycleFenced = false) ||
-                activeShizukuGeneration == null)
-        ) {
-            val idle = Bridge.stateJson(
-                false, _priority.value, _ambient.value, null, _ambientTimeoutMs.value,
-                arm = false, dim = dimFactor(), privacyRules = emptyList(),
-                privacyObserverEnabled = false, privacyOutputEnabled = false,
-                stateRevision = ++stateRevision,
-            )
-            Bridge.writeState(app, idle)
-            shizuku.push(idle)
-            drivingTransport = null
-            drivingShizukuConnectionGeneration = null
-            _activeTransport.value = Transport.SHIZUKU
-            _status.value = activeStatus
-            return
-        }
-        if (shouldQuarantineActiveRenderer(activeStatus)) {
-            if (activeStatus.blackClearUnreleasedFatal) {
+        when (sendGate(active.transport, activeStatus, wantsOutput, activeShizukuGeneration)) {
+            SendGate.BRIDGE_UNRESOLVED -> {
+                // Three unresolved reads can prove only that no complete heartbeat was available,
+                // not that it is safe to target cached identity or leave visible state for a future
+                // helper. Nor may a Shizuku renderer the user switched away from keep the LEDs lit.
+                standDown(active.transport)
+                drivingTransport = null
+                _activeTransport.value = active.transport
+                _status.value = activeStatus
+                return
+            }
+            SendGate.FATAL_FENCE -> {
+                // Before any readiness check (review 2 #4): a session that failed its final close
+                // needs the exact-exit recovery, which an idle document can't provide.
                 holdUnreleasedRendererDark(
                     active,
                     activeStatus,
-                    PendingOutput(enabled, alert, arm, effectiveManualRequestId),
+                    PendingOutput(effectiveManualRequestId),
                 )
-            } else {
+                return
+            }
+            SendGate.STALE_FENCE -> {
                 abandonManualCleanupRequest(effectiveManualRequestId)
                 holdStaleRendererDark(active, activeStatus)
+                return
             }
-            return
+            SendGate.BRIDGE_UNUSABLE -> {
+                val idle = Bridge.stateJson(
+                    false, _priority.value, _ambient.value, null, _ambientTimeoutMs.value,
+                    arm = false, dim = dimFactor(), privacyRules = emptyList(),
+                    privacyObserverEnabled = false, privacyOutputEnabled = false,
+                    stateRevision = ++stateRevision,
+                )
+                Bridge.writeState(app, idle)
+                // Switching to a bridge renderer that isn't running yet must not leave the Shizuku
+                // renderer showing the old look until its window ends: stand it down as well.
+                standDown(active.transport)
+                lastTargetedBridgeInstanceId = null
+                lastTargetedBridgeTransport = null
+                drivingTransport = null
+                _activeTransport.value = active.transport
+                _status.value = activeStatus
+                return
+            }
+            SendGate.SHIZUKU_UNCONFIRMED -> {
+                val idle = Bridge.stateJson(
+                    false, _priority.value, _ambient.value, null, _ambientTimeoutMs.value,
+                    arm = false, dim = dimFactor(), privacyRules = emptyList(),
+                    privacyObserverEnabled = false, privacyOutputEnabled = false,
+                    stateRevision = ++stateRevision,
+                )
+                Bridge.writeState(app, idle)
+                shizuku.push(idle)
+                drivingTransport = null
+                drivingShizukuConnectionGeneration = null
+                _activeTransport.value = Transport.SHIZUKU
+                _status.value = activeStatus
+                deferredShizukuOutput = activeShizukuGeneration?.let { generation ->
+                    DeferredShizukuOutput(
+                        connectionGeneration = generation,
+                        readCount = shizuku.completeReadCount(),
+                    )
+                }
+                return
+            }
+            SendGate.PROCEED -> Unit
         }
         if (previous == null) {
             val shizukuStatus = if (shizuku.state.value == ShizukuBackend.State.CONNECTED) {
@@ -2244,7 +2638,7 @@ class Store private constructor(private val app: Context) {
                 beginHandoff(
                     discovered,
                     active.transport,
-                    PendingOutput(enabled, alert, arm, effectiveManualRequestId),
+                    PendingOutput(effectiveManualRequestId),
                     if (discovered == Transport.SHIZUKU) {
                         shizukuStatus ?: HelperStatus(alive = false)
                     } else bridgeStatus,
@@ -2256,21 +2650,16 @@ class Store private constructor(private val app: Context) {
             beginHandoff(
                 previous,
                 active.transport,
-                PendingOutput(enabled, alert, arm, effectiveManualRequestId),
+                PendingOutput(effectiveManualRequestId),
                 backendFor(previous).status(),
             )
             return
         }
-        val revision = ++stateRevision
-        val json = Bridge.stateJson(
-            rendererEnabled,
-            _priority.value, _ambient.value, alert, _ambientTimeoutMs.value, arm, effects.dim,
-            privacyRules = _privacyRules.value,
-            privacyObserverEnabled = privacyAllowed,
-            privacyOutputEnabled = privacyAllowed,
-            stateRevision = revision,
+        val json = outputComposer.document(
+            plan,
+            nowElapsed = SystemClock.elapsedRealtime(),
+            stateRevision = ++stateRevision,
             manualBlackClearRequestId = effectiveManualRequestId,
-            safetyGuardsDisabled = _safetyGuardsDisabled.value,
         )
         pushUsingStatus(active, activeStatus, json)
         if ((active.transport == Transport.ADB || active.transport == Transport.ROOT) &&
@@ -2309,6 +2698,7 @@ class Store private constructor(private val app: Context) {
     private fun beginColdBridgeDiscovery(output: PendingOutput) {
         coldDiscoveryPending = output
         val generation = ++coldDiscoveryGeneration
+        val ticket = lifecycleOwner.takeOver(LifecycleOwner.Kind.DISCOVERY)
         val idle = Bridge.stateJson(
             false, _priority.value, _ambient.value, null, _ambientTimeoutMs.value,
             arm = false, dim = dimFactor(), privacyRules = emptyList(),
@@ -2339,14 +2729,13 @@ class Store private constructor(private val app: Context) {
             // Consume this exactly once. If the last sample is still unresolved but has no cached
             // identity, the next send may treat it as absence; a cached PID remains quarantined.
             coldDiscoveryGraceSatisfied = true
-            if (pending != null) {
-                send(
-                    pending.enabled,
-                    pending.alert,
-                    pending.arm,
-                    pending.manualBlackClearRequestId,
-                )
+            if (pending != null && lifecycleOwner.isCurrent(ticket)) {
+                send(arm = false, manualBlackClearRequestId = pending.manualBlackClearRequestId)
             }
+            // Availability may have arrived while discovery owned routing. Re-evaluate through
+            // the normal callback so master/ownership fences still guard startup; a failed or
+            // denied attempt is not retried here.
+            if (root.state.value == RootBackend.State.AVAILABLE) root.onStateChanged?.invoke()
         }
         main.postDelayed(::sampleAgain, COLD_BRIDGE_DISCOVERY_INTERVAL_MS)
     }
@@ -2372,6 +2761,7 @@ class Store private constructor(private val app: Context) {
         status: HelperStatus,
         output: PendingOutput,
     ) {
+        takeOverLifecycle(LifecycleOwner.Kind.FATAL_FENCE)
         val idle = Bridge.stateJson(
             false, _priority.value, _ambient.value, null, _ambientTimeoutMs.value,
             arm = false, dim = dimFactor(), privacyRules = emptyList(),
@@ -2474,6 +2864,7 @@ class Store private constructor(private val app: Context) {
             drivingShizukuConnectionGeneration = null
         }
         sourceExitConfirmed = true
+        postExitCleanupReissues = 0
         handoffSource = from
         handoffSourceStatus = null
         val selectedDestination = destinationAfterSourceExit(from)
@@ -2507,6 +2898,33 @@ class Store private constructor(private val app: Context) {
      * exact source is dead, run one fresh manual cleanup on the disabled destination and require its
      * exact accepted/released revision before replaying any coalesced user output.
      */
+    /**
+     * The destination failed its final close: it becomes the source of a fatal termination that
+     * keeps its exact identity and the pending replay, before or after cleanup was dispatched.
+     */
+    private fun fenceFatalDestination(
+        to: Transport,
+        status: HelperStatus,
+        expectedShizukuGeneration: Long?,
+    ) {
+        sourceExitConfirmed = false
+        fatalFencedSource = status
+        handoffSource = to
+        handoffSourceStatus = status
+        handoffShizukuConnectionGeneration = if (to == Transport.SHIZUKU) {
+            expectedShizukuGeneration
+        } else {
+            null
+        }
+        postExitCleanupRequestId = null
+        postExitCleanupRevision = null
+        postExitCleanupDestination = null
+        postExitCleanupDestinationInstanceId = null
+        postExitCleanupShizukuConnectionGeneration = null
+        ++handoffGeneration
+        resumeFatalFencedTermination()
+    }
+
     private fun beginPostExitDestinationCleanupIfPossible(): Boolean {
         if (!sourceExitConfirmed || pendingHandoff == null) return false
         if (postExitCleanupInFlight) return true
@@ -2553,6 +2971,12 @@ class Store private constructor(private val app: Context) {
             currentShizukuConnectionGeneration()
         } else {
             null
+        }
+        if (isConfirmedFatalDestination(to, status, expectedShizukuGeneration)) {
+            // Already fatal before cleanup was sent (review 3 #4): the readiness check below
+            // would fail on every retry and strand the handoff. Terminate it exactly instead.
+            fenceFatalDestination(to, status, expectedShizukuGeneration)
+            return true
         }
         val usable = status.alive && status.identityResolved && status.rendererReady &&
             status.rendererCompatibility == RendererCompatibility.CURRENT &&
@@ -2609,37 +3033,37 @@ class Store private constructor(private val app: Context) {
             val next = destination.status()
             val exactDestination = !bridgeDestination ||
                 next.rendererInstanceId == expectedInstance
-            if (exactDestination && next.provesPostExitCleanup(
-                    exactRevision,
-                    exactRequestId,
-                    expectedInstance,
-                )
-            ) {
+            val progress = postExitCleanupProgress(
+                status = next,
+                exactDestination = exactDestination,
+                revision = exactRevision,
+                requestId = exactRequestId,
+                expectedRendererInstanceId = expectedInstance,
+                deadlinePassed = SystemClock.elapsedRealtime() >= deadline,
+                reissuesLeft = postExitCleanupReissues < MAX_POST_EXIT_CLEANUP_REISSUES,
+            )
+            if (progress == PostExitCleanupProgress.PROVED) {
                 postExitCleanupInFlight = false
                 completeHandoffAfterDestinationCleanup(next)
                 return
             }
-            if (exactDestination && next.blackClearUnreleasedFatal) {
+            if (progress == PostExitCleanupProgress.FATAL) {
                 postExitCleanupInFlight = false
-                sourceExitConfirmed = false
-                fatalFencedSource = next
-                handoffSource = to
-                handoffSourceStatus = next
-                handoffShizukuConnectionGeneration = if (to == Transport.SHIZUKU) {
-                    expectedShizukuGeneration
-                } else {
-                    null
-                }
-                postExitCleanupRequestId = null
-                postExitCleanupRevision = null
-                postExitCleanupDestination = null
-                postExitCleanupDestinationInstanceId = null
-                postExitCleanupShizukuConnectionGeneration = null
-                ++handoffGeneration
-                resumeFatalFencedTermination()
+                fenceFatalDestination(to, next, expectedShizukuGeneration)
                 return
             }
-            if (SystemClock.elapsedRealtime() >= deadline) {
+            if (progress == PostExitCleanupProgress.REISSUE) {
+                // It saw the request while still lit and is idle now: ask again with a new id
+                // instead of waiting out the timeout (OBS-11).
+                postExitCleanupInFlight = false
+                postExitCleanupReissues++
+                postExitCleanupRequestId = null
+                postExitCleanupRevision = null
+                Log.i(TAG, "destination saw the cleanup while still lit; asking again")
+                beginPostExitDestinationCleanupIfPossible()
+                return
+            }
+            if (progress == PostExitCleanupProgress.TIMED_OUT) {
                 postExitCleanupInFlight = false
                 handoffAwaitingRetry = true
                 _status.value = next
@@ -2687,11 +3111,89 @@ class Store private constructor(private val app: Context) {
         drivingTransport = null
         drivingShizukuConnectionGeneration = null
         _status.value = status
-        if (pending != null) send(pending.enabled, pending.alert, pending.arm, null)
+        if (pending != null) send(arm = false)
     }
 
     /** Advances only the Store fence for the exact Shizuku binder generation that died. */
-    private fun handleConfirmedShizukuExit(exit: ShizukuServiceExit) {
+    /**
+     * B3 device finding: after an upgrade replaced an old Shizuku renderer, the app stayed "not
+     * connected" until it was force-stopped. The fence waits for the exact exit of the renderer it
+     * fenced, but when that exit was handled before the fence was armed, or the fence was armed
+     * while the backend was between renderers, it recorded no generation (or one the backend no
+     * longer tracks) and no exit could ever match. The backend stops tracking a renderer only after
+     * its exact death, so such a fence is released as that exit, never waited on forever.
+     */
+    private fun releaseUnfoundedShizukuFence(): Boolean {
+        if (!shizukuFenceIsUnfounded(
+                fenceArmed = incompatibleShizukuFenceRevision != null ||
+                    incompatibleShizukuOverlay != null,
+                backendUnresolved = shizuku.unresolvedIncompatibleRenderer.value,
+                fencedGeneration = incompatibleShizukuConnectionGeneration,
+                tracked = shizuku::isTrackingGeneration,
+            )
+        ) return false
+        Log.w(TAG, "releasing a Shizuku fence whose renderer has already exited")
+        handleConfirmedShizukuExit(
+            ShizukuServiceExit(
+                connectionGeneration = incompatibleShizukuConnectionGeneration ?: 0L,
+                status = HelperStatus(alive = false, identityResolved = false, owner = "shizuku"),
+            ),
+            exitProven = true,
+        )
+        return true
+    }
+
+    /**
+     * Review 4 #2: an unexpected second Shizuku service B appeared while A owned output, so the
+     * fence suspended A's operation and waited on A. Once B is proved dead and the backend restores
+     * the same live A, nothing is left to wait for: the fence is lifted, the suspended operation
+     * restored, and the caller routes the current intent normally. A is never counted as dead.
+     */
+    private fun restoreSurvivingShizukuPrimary(): Boolean {
+        val suspended = incompatibleShizukuOverlay
+        if (suspended == null || !shizukuFenceSurvivorRestorable(
+                fenceArmed = true,
+                backendUnresolved = shizuku.unresolvedIncompatibleRenderer.value,
+                connected = shizuku.state.value == ShizukuBackend.State.CONNECTED,
+                fencedGeneration = incompatibleShizukuConnectionGeneration,
+                currentGeneration = currentShizukuConnectionGeneration(),
+            )
+        ) return false
+        Log.w(TAG, "the fenced Shizuku renderer outlived the unexpected one; lifting the fence")
+        incompatibleShizukuOverlay = null
+        incompatibleShizukuFenceRevision = null
+        incompatibleShizukuConnectionGeneration = null
+        ++handoffGeneration
+        handoffSource = suspended.source
+        handoffSourceStatus = suspended.sourceStatus
+        handoffTarget = suspended.target
+        handoffShizukuConnectionGeneration = suspended.handoffShizukuConnectionGeneration
+        fatalFencedSource = suspended.fatalSource
+        fatalTerminationInFlight = false
+        sourceExitConfirmed = suspended.sourceExitConfirmed
+        postExitCleanupRequestId = null
+        postExitCleanupRevision = null
+        postExitCleanupDestination = null
+        postExitCleanupDestinationInstanceId = null
+        postExitCleanupShizukuConnectionGeneration = null
+        postExitCleanupInFlight = false
+        drivingTransport = suspended.driving
+        drivingShizukuConnectionGeneration = suspended.drivingShizukuConnectionGeneration
+        if (suspended.target == null) {
+            // Nothing was in flight: the fence's own replay is owed to nobody. A pending manual
+            // cleanup still travels through pendingManualBlackClearRequestId.
+            pendingHandoff = null
+            handoffAwaitingRetry = false
+        } else {
+            handoffAwaitingRetry = !sourceExitConfirmed && fatalFencedSource == null
+        }
+        return true
+    }
+
+    private fun handleConfirmedShizukuExit(
+        exit: ShizukuServiceExit,
+        exitProven: Boolean = false,
+    ) {
         val wasCompatibilityFence = incompatibleShizukuOverlay != null ||
             incompatibleShizukuFenceRevision != null
         val expectedGeneration = when {
@@ -2704,7 +3206,7 @@ class Store private constructor(private val app: Context) {
                 postExitCleanupShizukuConnectionGeneration
             else -> null
         }
-        if (!confirmedShizukuExitMatches(expectedGeneration, exit.connectionGeneration)) {
+        if (!exitProven && !confirmedShizukuExitMatches(expectedGeneration, exit.connectionGeneration)) {
             Log.w(
                 TAG,
                 "ignoring Shizuku exit generation ${exit.connectionGeneration}; " +
@@ -2741,12 +3243,7 @@ class Store private constructor(private val app: Context) {
 
         val to = handoffTarget ?: destinationAfterSourceExit(Transport.SHIZUKU)
         if (pendingHandoff == null) {
-            pendingHandoff = PendingOutput(
-                enabled = _enabled.value,
-                alert = activeAlert ?: foregroundOverride?.second,
-                arm = false,
-                manualBlackClearRequestId = pendingManualBlackClearRequestId,
-            )
+            pendingHandoff = PendingOutput(pendingManualBlackClearRequestId)
         }
         val suspended = incompatibleShizukuOverlay
         if (suspended != null) {
@@ -2841,6 +3338,7 @@ class Store private constructor(private val app: Context) {
      * document is also staged for a future compatible replacement so it cannot replay old output.
      */
     private fun holdForUnresolvedIncompatibleShizuku() {
+        takeOverLifecycle(LifecycleOwner.Kind.INCOMPATIBLE_FENCE)
         if (incompatibleShizukuOverlay == null) {
             incompatibleShizukuOverlay = SuspendedLifecycle(
                 source = handoffSource,
@@ -2885,7 +3383,9 @@ class Store private constructor(private val app: Context) {
             Bridge.writeState(app, idle)
             shizuku.stageAndTryPushSafeIdle(idle)
             incompatibleShizukuFenceRevision = revision
-            Log.w(TAG, "incompatible Shizuku removal unresolved; all renderer routing is fenced")
+            // Reached for any Shizuku renderer whose exit isn't confirmed yet (incompatible,
+            // unreachable or dying), not only an incompatible one.
+            Log.w(TAG, "Shizuku renderer exit unconfirmed; all renderer routing is fenced")
         }
 
         drivingTransport = null
@@ -2899,6 +3399,7 @@ class Store private constructor(private val app: Context) {
         output: PendingOutput,
         source: HelperStatus,
     ) {
+        takeOverLifecycle(LifecycleOwner.Kind.HANDOFF)
         if (shizuku.unresolvedIncompatibleRenderer.value) {
             pendingHandoff = output
             holdForUnresolvedIncompatibleShizuku()
@@ -2923,6 +3424,7 @@ class Store private constructor(private val app: Context) {
         postExitCleanupDestinationInstanceId = null
         postExitCleanupShizukuConnectionGeneration = null
         postExitCleanupInFlight = false
+        postExitCleanupReissues = 0
         val generation = ++handoffGeneration
         val idleRevision = ++stateRevision
         val idle = Bridge.stateJson(
@@ -3122,6 +3624,7 @@ class Store private constructor(private val app: Context) {
             return
         }
         if (rootTransition || root.state.value == RootBackend.State.RUNNING) return
+        takeOverLifecycle(LifecycleOwner.Kind.ROOT_START)
         val completingConfirmedHandoff = sourceExitConfirmed &&
             handoffTarget == Transport.ROOT
         rootTransition = true
@@ -3154,12 +3657,7 @@ class Store private constructor(private val app: Context) {
             }
         }
         if (pendingHandoff == null) {
-            pendingHandoff = PendingOutput(
-                enabled = _enabled.value,
-                alert = activeAlert ?: foregroundOverride?.second,
-                arm = false,
-                manualBlackClearRequestId = pendingManualBlackClearRequestId,
-            )
+            pendingHandoff = PendingOutput(pendingManualBlackClearRequestId)
         }
         val sourceIdentity = source?.let { backendFor(it).status() }
         val sourceShizukuGeneration = if (source == Transport.SHIZUKU) {
@@ -3229,12 +3727,7 @@ class Store private constructor(private val app: Context) {
                         val pending = pendingHandoff
                         pendingHandoff = null
                         if (pending != null) {
-                            send(
-                                pending.enabled,
-                                pending.alert,
-                                pending.arm,
-                                pending.manualBlackClearRequestId,
-                            )
+                            send(arm = false, manualBlackClearRequestId = pending.manualBlackClearRequestId)
                         } else {
                             pushCurrent(arm = false)
                         }
@@ -3318,7 +3811,22 @@ class Store private constructor(private val app: Context) {
         main.post(::awaitRelease)
     }
 
+    /** Background half of the status poll; call it off main right before [refreshStatus]. */
+    fun prefetchStatus() {
+        shizuku.prefetchStatus()
+        // Also leaves fresh status file text for the main-thread reads that follow (finding 6).
+        Bridge.readStatus(app)
+    }
+
     fun refreshStatus() {
+        root.recheckPresenceIfUnavailable()
+        // The poll bounds how long such a fence can outlive its renderer, or wait on one that
+        // outlived it (review 4 #2).
+        if (restoreSurvivingShizukuPrimary()) {
+            routeAfterShizukuChange()
+            return
+        }
+        if (releaseUnfoundedShizukuFence()) return
         if (shizuku.unresolvedIncompatibleRenderer.value ||
             (_transport.value != Transport.ADB &&
                 root.state.value != RootBackend.State.RUNNING)
@@ -3326,7 +3834,7 @@ class Store private constructor(private val app: Context) {
             shizuku.refresh()
         }
         val active = backend()
-        val next = active.status()
+        val next = active.cachedStatus()
         _status.value = next
         _activeTransport.value = active.transport
         reconcileManualCleanupRequest(next)
@@ -3335,6 +3843,24 @@ class Store private constructor(private val app: Context) {
         val lifecycleBusy = rootTransition || handoffTarget != null ||
             coldDiscoveryPending != null || bridgeRepushInFlightInstanceId != null ||
             shizuku.unresolvedIncompatibleRenderer.value
+        val deferred = deferredShizukuOutput
+        if (deferred != null && shouldReplayDeferredShizukuOutput(
+                deferredGeneration = deferred.connectionGeneration,
+                currentGeneration = currentShizukuConnectionGeneration(),
+                active = active.transport,
+                status = next,
+                lifecycleBusy = lifecycleBusy,
+                driving = drivingTransport,
+                completeReadSinceDeferral = shizuku.completeReadCount() > deferred.readCount,
+            )
+        ) {
+            // The same renderer answered again: send what was asked for, as it was asked for
+            // (a Test preview keeps its own enable), with the user's start if one was held back.
+            // Alerts that ended meanwhile already sent their own update, which replaced this.
+            // send() clears the deferral, so this runs once.
+            send(arm = false)
+            return
+        }
         if (shouldRepushForBridgeInstance(
                 active = active.transport,
                 status = next,
@@ -3365,6 +3891,23 @@ class Store private constructor(private val app: Context) {
             isRendererConnectedForUi(_status.value), shizuku.state.value,
             rootTransition || root.state.value in setOf(RootBackend.State.CHECKING,
                 RootBackend.State.REQUESTING, RootBackend.State.STARTING))
+    }
+
+    /** Main-thread guard state for diagnostics; booleans and fixed guard names only. */
+    fun gateDiagnostics(notificationAccess: Boolean): GateDiagnostics {
+        val guards = guardState()
+        return GateDiagnostics(
+            notificationAccess = notificationAccess,
+            ambientSuppression = guards.suppression()?.name?.lowercase(Locale.ROOT) ?: "none",
+            alertSuppression = guards.alertSuppression()?.name?.lowercase(Locale.ROOT) ?: "none",
+            quietHoursEnabled = guards.quietEnabled,
+            inQuietWindow = guards.inQuietWindow,
+            dndSuppressesSignals = _respectDnd.value && deviceSignals.shouldSuppressForDnd,
+            faceDownOnly = guards.faceDownOnly,
+            faceDown = guards.faceDown,
+            screenOffOnly = guards.screenOffOnly,
+            screenOn = guards.screenOn,
+        )
     }
 
     /** Main-thread lifecycle state; contains no renderer output or user content. */
@@ -3405,7 +3948,8 @@ class Store private constructor(private val app: Context) {
         _status.value = current
         _activeTransport.value = active.transport
         reconcileManualCleanupRequest(current)
-        val transient = activeAlert != null || foregroundOverride != null ||
+        val transient = alertShowing() || foregroundOverride != null ||
+            chargingOverride != null || mediaOverride != null ||
             handoffTarget != null || rootTransition
         if (!canRetryLedCleanup(
                 masterEnabled = _enabled.value,
@@ -3417,12 +3961,9 @@ class Store private constructor(private val app: Context) {
         val requestId = nextManualBlackClearRequestId()
         pendingManualBlackClearRequestId = requestId
         _manualLedCleanupPending.value = true
-        send(
-            enabled = false,
-            alert = null,
-            arm = false,
-            manualBlackClearRequestId = requestId,
-        )
+        // canRetryLedCleanup required master off and no Test, alert or foreground layer, so the
+        // current intent is the fully disabled document the cleanup request needs.
+        send(arm = false, manualBlackClearRequestId = requestId)
         return true
     }
 
@@ -3433,7 +3974,8 @@ class Store private constructor(private val app: Context) {
     ): Boolean = canRetryLedCleanup(
         masterEnabled = masterEnabled,
         status = status,
-        transientOutputActive = activeAlert != null || foregroundOverride != null ||
+        transientOutputActive = alertShowing() || foregroundOverride != null ||
+            chargingOverride != null || mediaOverride != null ||
             handoffTarget != null || rootTransition,
         requestPending = requestPending,
     )
@@ -3464,7 +4006,8 @@ class Store private constructor(private val app: Context) {
         _manualLedCleanupPending.value = false
     }
 
-    private fun randomColor(): Int {
+    /** A fresh fully saturated colour, as a random-colour rule picks for each flash (and each Test). */
+    internal fun randomColor(): Int {
         val hsv = floatArrayOf((0..359).random().toFloat(), 1f, 1f)
         return android.graphics.Color.HSVToColor(hsv)
     }
@@ -3524,9 +4067,15 @@ class Store private constructor(private val app: Context) {
 
     private fun conversationsJson(): String {
         val a = JSONArray()
-        _conversations.value.forEach { a.put(it.toJson()) }
+        val rulePkgs = _rules.value.mapTo(HashSet()) { it.pkg }
+        _conversations.value
+            .filter { it.pkg in rulePkgs || unsavedConversations.isSaved(it) }
+            .forEach { a.put(it.toJson()) }
         return a.toString()
     }
+
+    /** Learned names kept in memory only; see [noteConversation]. */
+    private val unsavedConversations = UnsavedConversations()
 
     private fun loadLastMatch(): Map<String, Long> =
         prefs.getString("ruleLastMatch", null)?.let { raw ->
@@ -3575,6 +4124,9 @@ class Store private constructor(private val app: Context) {
         /** How long anything the listener learns may sit in memory before it is written. */
         private const val FLUSH_MS = 2_000L
 
+        /** How long "Learn the next message" waits. */
+        private const val LEARN_TIMEOUT_MS = 5 * 60_000L
+
         /** Allows the renderer's bounded cleanup cycle to finish while still failing closed. */
         /**
          * Covers a three-pass source release, up to four seconds of exact source stop/peek removal,
@@ -3582,6 +4134,7 @@ class Store private constructor(private val app: Context) {
          */
         internal const val RELEASE_FENCE_TIMEOUT_MS = 18_000L
         private const val POST_EXIT_CLEANUP_TIMEOUT_MS = 8_000L
+        private const val MAX_POST_EXIT_CLEANUP_REISSUES = 3
         private const val RELEASE_POLL_INTERVAL_MS = 50L
         private const val DUPLICATE_HEARTBEAT_GRACE_MS = 1_200L
         internal const val COLD_BRIDGE_DISCOVERY_SAMPLES = 3
@@ -3633,6 +4186,27 @@ class Store private constructor(private val app: Context) {
             instance ?: Store(ctx.applicationContext).also { instance = it }
         }
     }
+}
+
+/**
+ * [items] with [incoming] written where the first item whose id is in [stale] stood, and every other
+ * such item dropped. Appended when none matched, so only a new rule goes to the end of the list.
+ */
+internal fun <T> replaceInPlace(items: List<T>, stale: Set<String>, incoming: T, id: (T) -> String): List<T> {
+    val out = ArrayList<T>(items.size + 1)
+    var placed = false
+    for (existing in items) {
+        if (id(existing) in stale) {
+            if (!placed) {
+                out += incoming
+                placed = true
+            }
+        } else {
+            out += existing
+        }
+    }
+    if (!placed) out += incoming
+    return out
 }
 
 internal fun exportRulesDocument(rules: List<AppRule>): String = JSONObject().apply {

@@ -7,6 +7,9 @@ import org.junit.Test
 
 class GuardStateTest {
 
+    private fun GuardState.effects(pct: Int) =
+        permissions(quietBrightness(quietEnabled, quietDim, inQuietWindow, pct))
+
     @Test
     fun `nothing suppresses a healthy phone`() {
         assertNull(GuardState().suppression())
@@ -224,8 +227,8 @@ class GuardStateTest {
     fun `entering and leaving a dim window changes output without a pause`() {
         val day = GuardState(quietEnabled = true, quietDim = true)
         val night = day.copy(inQuietWindow = true)
-        assertNull(day.effects(12).ambient)
-        assertNull(night.effects(12).ambient)
+        assertEquals(true, day.effects(12).ambient)
+        assertEquals(true, night.effects(12).ambient)
         assertEquals(1f, day.effects(12).dim, 0f)
         assertEquals(0.12f, night.effects(12).dim, 0f)
         assertEquals(day.effects(12), night.copy(quietEnabled = false).effects(12))
@@ -248,6 +251,7 @@ class GuardStateTest {
         assertEquals(face.effects(10), face.copy(batteryPct = 51).effects(10))
         val low = face.copy(batteryPct = 1).effects(10)
         assertEquals(face.effects(10).alert, low.alert)
-        assertEquals(Suppression.LOW_BATTERY, low.preview)
+        assertEquals(false, low.preview)
+        assertEquals(Suppression.LOW_BATTERY, face.copy(batteryPct = 1).previewSuppressionReason())
     }
 }

@@ -80,4 +80,5 @@
     <string name="widget_intensity">Intensity</string>
     <string name="widget_percent">%1$d%%</string>
 
+    <string name="live_rules_only">Rules only</string>
 </resources>

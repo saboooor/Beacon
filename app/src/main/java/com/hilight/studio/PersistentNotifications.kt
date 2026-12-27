@@ -7,9 +7,9 @@ internal class PersistentNotifications {
 
     fun isNotEmpty() = alerts.isNotEmpty()
 
-    fun post(alert: Store.ActiveNotificationAlert) {
+    fun post(alert: Store.ActiveNotificationAlert, takeTurn: Boolean = true) {
         alerts[alert.notifKey] = alert
-        index = alerts.keys.indexOf(alert.notifKey)
+        if (takeTurn) index = alerts.keys.indexOf(alert.notifKey)
     }
 
     fun remove(key: String) = removeMatching { it.notifKey == key }
