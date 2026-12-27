@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import com.hilight.studio.Fixtures.set
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,13 +32,16 @@ class RuleCardHeadingTest {
             }
         }
         compose.mainClock.advanceTimeBy(500)
-        compose.onNode(hasText("Family") and isHeading(), useUnmergedTree = true).assertExists()
+        val chat = compose.onNode(hasText("Family") and isHeading(), useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
         compose.onNode(hasText("Gmail") and isHeading(), useUnmergedTree = true).assertExists()
 
         val ring = compose.onNodeWithContentDescription("Preview of Heartbeat across eight LEDs")
             .getUnclippedBoundsInRoot()
         assertEquals(ring.right - ring.left, ring.bottom - ring.top)
-        compose.onNodeWithContentDescription("Family rule").performClick()
+        val toggle = compose.onNodeWithContentDescription("Family rule")
+        assertTrue(ring.right <= chat.left && chat.right <= toggle.getUnclippedBoundsInRoot().left)
+        toggle.performClick()
         compose.mainClock.advanceTimeBy(500)
         compose.onNodeWithContentDescription("Preview off: Heartbeat").assertExists()
         compose.onNodeWithContentDescription("Preview of Pulse across eight LEDs").assertExists()

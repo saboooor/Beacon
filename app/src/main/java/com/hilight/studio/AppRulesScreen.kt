@@ -715,19 +715,38 @@ private fun offersConversations(store: Store, app: InstalledApp): Boolean =
         (store.conversationsFor(app.pkg).isNotEmpty() || MessagingApps.looksLikeMessaging(app.pkg))
 
 @Composable
-internal fun RulePreviewSwitch(
+internal fun RuleCardHeader(
     look: Ambient,
     enabled: Boolean,
     switchName: String,
     onCheckedChange: (Boolean) -> Unit,
+    content: @Composable () -> Unit,
 ) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        RuleDiscPreview(look, active = enabled, modifier = Modifier.size(68.dp))
+    val largeText = largeFont()
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(if (largeText) 6.dp else 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RuleDiscPreview(look, active = enabled, modifier = Modifier.size(if (largeText) 52.dp else 68.dp))
+        Column(Modifier.weight(1f)) { content() }
         Switch(
             checked = enabled,
             onCheckedChange = onCheckedChange,
             modifier = Modifier.semantics { contentDescription = switchName },
         )
+    }
+}
+
+@Composable
+internal fun RuleAppLabel(pkg: String, label: String, caption: Boolean) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AppIcon(pkg, Modifier.size(20.dp))
+        if (caption) Caption(label)
+        else Text(label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
     }
 }
 
@@ -770,104 +789,85 @@ private fun RuleCard(
         modifier = if (perChat) modifier.padding(start = 14.dp) else modifier,
         tone = if (perChat) 0 else 1,
     ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        val appName = ruleLabel(rule)
+        RuleCardHeader(
+            look = rule.effectiveLook(shownColor, notificationBoostPct),
+            enabled = rule.enabled,
+            switchName = stringResource(
+                R.string.common_rule_switch,
+                if (perChat) rule.conversationName ?: appName else appName,
+            ),
+            onCheckedChange = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onToggle(it)
+            },
         ) {
-            Row(
-                Modifier.weight(1f).padding(end = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                AppIcon(rule.pkg)
-                Column {
-                    if (perChat) {
-                        Caption(ruleLabel(rule))
-                        // Let the badge wrap when the name and ring leave too little room.
-                        FlowRow(
-                            itemVerticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(
-                                rule.conversationName ?: ruleLabel(rule),
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.semantics { heading() },
-                            )
-                            // The rule's own field is consulted alongside the learned chat because
-                            // the learned list is not a reliable source for this: it is capped at
-                            // ConversationRef.MAX_REMEMBERED, the user can clear it from the setup
-                            // screen, and a rule made through the contact picker was never in it at
-                            // all. Reading only the list made the badge vanish in all three cases,
-                            // which is exactly what conversationIsGroup was added to prevent.
-                            when {
-                                chat?.isGroup == true || rule.conversationIsGroup ->
-                                    ConversationBadge(stringResource(R.string.chat_badge_group))
+            RuleAppLabel(rule.pkg, appName, caption = perChat)
+            if (perChat) {
+                // Let the badge wrap when the name and ring leave too little room.
+                FlowRow(
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        rule.conversationName ?: appName,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    // The rule's own field is consulted alongside the learned chat because
+                    // the learned list is not a reliable source for this: it is capped at
+                    // ConversationRef.MAX_REMEMBERED, the user can clear it from the setup
+                    // screen, and a rule made through the contact picker was never in it at
+                    // all. Reading only the list made the badge vanish in all three cases,
+                    // which is exactly what conversationIsGroup was added to prevent.
+                    when {
+                        chat?.isGroup == true || rule.conversationIsGroup ->
+                            ConversationBadge(stringResource(R.string.chat_badge_group))
 
-                                rule.includeGroups ->
-                                    ConversationBadge(stringResource(R.string.rules_badge_groups_too))
-                            }
-                        }
-                    } else {
-                        Text(
-                            ruleLabel(rule),
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.semantics { heading() },
-                        )
-                    }
-                    // One format string rather than three fragments joined with a separator: the
-                    // order of "what it looks like" and "when it fires" is not the same in every
-                    // language, and neither is the punctuation between them.
-                    val pattern = stringResource(rule.pattern.labelRes)
-                    val trigger = stringResource(
-                        if (rule.trigger == Trigger.NOTIFICATION) R.string.rules_trigger_notification_short
-                        else R.string.rules_trigger_foreground_short
-                    )
-                    val colour = when {
-                        !rule.pattern.usesColor -> null
-                        rule.randomColor -> stringResource(R.string.rules_card_random_colour)
-                        rule.useAppColor -> stringResource(R.string.rules_card_app_colour)
-                        else -> null
-                    }
-                    Caption(
-                        if (colour == null) stringResource(R.string.rules_card_summary, pattern, trigger)
-                        else stringResource(R.string.rules_card_summary_colour, pattern, colour, trigger)
-                    )
-                    val conditions = ruleConditions(rule)
-                    if (conditions.isNotEmpty()) {
-                        Caption(conditions.map { stringResource(it) }.joinToString(" · "))
-                    }
-                    if (rule.keyword.isNotBlank()) Caption(stringResource(R.string.rules_keyword_summary, rule.keyword))
-                    if (rule.trigger == Trigger.NOTIFICATION) {
-                        // "Matched", not "fired": the match is recorded even when a guard — quiet
-                        // hours, the battery floor, the master switch — swallowed the flash, and
-                        // "your rule matched but quiet hours ate it" is the more useful answer.
-                        Caption(
-                            if (lastMatchedMs != null) {
-                                stringResource(
-                                    R.string.rules_last_matched, relativeAgo(lastMatchedMs),
-                                )
-                            } else {
-                                stringResource(R.string.rules_not_matched_yet)
-                            }
-                        )
+                        rule.includeGroups ->
+                            ConversationBadge(stringResource(R.string.rules_badge_groups_too))
                     }
                 }
             }
-            val switchName = stringResource(
-                R.string.common_rule_switch,
-                if (perChat) rule.conversationName ?: ruleLabel(rule) else ruleLabel(rule),
+            // One format string rather than three fragments joined with a separator: the
+            // order of "what it looks like" and "when it fires" is not the same in every
+            // language, and neither is the punctuation between them.
+            val pattern = stringResource(rule.pattern.labelRes)
+            val trigger = stringResource(
+                if (rule.trigger == Trigger.NOTIFICATION) R.string.rules_trigger_notification_short
+                else R.string.rules_trigger_foreground_short
             )
-            RulePreviewSwitch(
-                look = rule.effectiveLook(shownColor, notificationBoostPct),
-                enabled = rule.enabled,
-                switchName = switchName,
-            ) {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                onToggle(it)
+            val colour = when {
+                !rule.pattern.usesColor -> null
+                rule.randomColor -> stringResource(R.string.rules_card_random_colour)
+                rule.useAppColor -> stringResource(R.string.rules_card_app_colour)
+                else -> null
+            }
+            Caption(
+                if (colour == null) stringResource(R.string.rules_card_summary, pattern, trigger)
+                else stringResource(R.string.rules_card_summary_colour, pattern, colour, trigger)
+            )
+            val conditions = ruleConditions(rule)
+            if (conditions.isNotEmpty()) {
+                Caption(conditions.map { stringResource(it) }.joinToString(" · "))
+            }
+            if (rule.keyword.isNotBlank()) Caption(stringResource(R.string.rules_keyword_summary, rule.keyword))
+            if (rule.trigger == Trigger.NOTIFICATION) {
+                // "Matched", not "fired": the match is recorded even when a guard — quiet
+                // hours, the battery floor, the master switch — swallowed the flash, and
+                // "your rule matched but quiet hours ate it" is the more useful answer.
+                Caption(
+                    if (lastMatchedMs != null) {
+                        stringResource(
+                            R.string.rules_last_matched, relativeAgo(lastMatchedMs),
+                        )
+                    } else {
+                        stringResource(R.string.rules_not_matched_yet)
+                    }
+                )
             }
         }
         if (onMove == null) {
@@ -1017,7 +1017,7 @@ fun AppPickerDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            AppIcon(app.pkg)
+                            AppIcon(app.pkg, Modifier.size(32.dp))
                             Text(app.label, style = MaterialTheme.typography.bodyLarge)
                         }
                     }
@@ -1029,7 +1029,7 @@ fun AppPickerDialog(
 
 /** The icon of [pkg]; the Apps symbol stands in for Any app and for an app that is gone. */
 @Composable
-private fun AppIcon(pkg: String) {
+private fun AppIcon(pkg: String, modifier: Modifier) {
     val ctx = LocalContext.current
     // Null while it loads, so the symbol doesn't flash before the icon.
     val icon by produceState<Result<ImageBitmap>?>(null, pkg) {
@@ -1037,9 +1037,9 @@ private fun AppIcon(pkg: String) {
             runCatching { ctx.packageManager.getApplicationIcon(pkg).toBitmap(80, 80).asImageBitmap() }
         }
     }
-    Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+    Box(modifier, contentAlignment = Alignment.Center) {
         icon?.fold(
-            onSuccess = { Image(it, contentDescription = null, modifier = Modifier.size(32.dp)) },
+            onSuccess = { Image(it, contentDescription = null, modifier = Modifier.fillMaxSize()) },
             onFailure = { Icon(Icons.Rounded.Apps, contentDescription = null) },
         )
     }

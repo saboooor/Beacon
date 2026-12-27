@@ -1,17 +1,13 @@
 package com.hilight.studio
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Mic
@@ -32,7 +28,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 
@@ -84,50 +79,29 @@ private fun PrivacyRuleCard(
     modifier: Modifier,
 ) {
     PixelCard(modifier) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        val activity = stringResource(
+            if (rule.activity == PrivacyActivity.MICROPHONE) R.string.privacy_microphone_active
+            else R.string.privacy_camera_active,
+        )
+        RuleCardHeader(
+            look = rule.effectiveLook(),
+            enabled = rule.enabled,
+            switchName = stringResource(R.string.common_rule_switch, activity),
+            onCheckedChange = { onToggle() },
         ) {
-            Row(
-                Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (rule.pattern.usesColor) {
-                    Box(Modifier.size(14.dp).background(Color(rule.color), CircleShape))
-                }
-                Column {
-                    Text(
-                        if (rule.activity == PrivacyActivity.MICROPHONE)
-                            stringResource(R.string.privacy_microphone_active)
-                        else stringResource(R.string.privacy_camera_active),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Caption(
-                        if (rule.isCatchAll) stringResource(R.string.rules_any_app)
-                        else rule.appLabel.ifBlank { rule.pkg }
-                    )
-                    Caption(
-                        stringResource(
-                            R.string.privacy_card_summary,
-                            formatDuration(rule.lightMs),
-                            formatDuration(rule.cooldownMs),
-                        )
-                    )
-                }
-            }
-            val switchName = stringResource(
-                R.string.common_rule_switch,
-                if (rule.activity == PrivacyActivity.MICROPHONE)
-                    stringResource(R.string.privacy_microphone_active)
-                else stringResource(R.string.privacy_camera_active),
+            Text(activity, style = MaterialTheme.typography.titleMedium)
+            RuleAppLabel(
+                rule.pkg,
+                if (rule.isCatchAll) stringResource(R.string.rules_any_app) else rule.appLabel.ifBlank { rule.pkg },
+                caption = true,
             )
-            RulePreviewSwitch(
-                look = rule.effectiveLook(),
-                enabled = rule.enabled,
-                switchName = switchName,
-            ) { onToggle() }
+            Caption(
+                stringResource(
+                    R.string.privacy_card_summary,
+                    formatDuration(rule.lightMs),
+                    formatDuration(rule.cooldownMs),
+                )
+            )
         }
         ButtonGroup { buttonModifier ->
             FilledTonalButton(onClick = onEdit, modifier = buttonModifier) {
