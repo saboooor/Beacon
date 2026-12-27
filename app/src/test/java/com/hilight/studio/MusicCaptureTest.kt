@@ -123,9 +123,20 @@ class MusicCaptureTest {
     }
 
     @Test fun aStalledReaderBlanksTheLastFrameBeforeFallback() {
-        val result = capture(until = 3_000) { source("Android") { if (time == 0L) signal else null } }
+        val dynamics = MusicDynamics()
+        val result = capture(until = 3_000, accept = { bands, at ->
+            dynamics.update(bands, at)
+            frames += MusicLook(MusicStyle.BANDS).levels(dynamics.levels)
+        }) {
+            source("Android") { when (time) {
+                0L -> signal
+                33L -> silent
+                else -> null
+            } }
+        }
         assertEquals(MusicStatus.TIMED_OUT, result)
-        assertEquals(listOf(-1L, 0L, -1L), frames.take(3))
+        assertTrue(frames[1] != 0L)
+        assertEquals(listOf(0L, -1L), frames.drop(2).take(2))
         assertEquals(MusicStatus.SHIZUKU, transitions.last())
     }
 

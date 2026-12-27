@@ -249,7 +249,13 @@ normal output. It checks the remote submix input before starting. Its 1024-sampl
 Hann-windowed transform stays in that process. The service
 returns eight levels. This path depends on platform audio policy support and can fail.
 
-Both paths use the same band edges, peak tracking and release. Each frame carries an alert ID,
+Both paths use the same band edges and peak tracking. Beacon keeps up to six seconds of
+attack times and strengths to estimate the beat interval from 300 to 1200 ms. A stable rhythm
+sets the release for every style using vc-addon’s 50 ms retention curve, adjusted for actual
+frame times. Without a confident estimate the normal 110 ms release applies. BPM pulses only
+start with a tempo estimate. Changing sources or tracks discards the beat history.
+
+Each frame carries an alert ID,
 elapsed time and eight brightness bytes, LED 1 in the low byte. Shizuku uses a one-way Binder
 call. ADB and root read a 32-byte `music-levels` packet at the existing 100 ms poll interval.
 Matching timestamp bookends guard against partial writes. Frames from another layer, earlier

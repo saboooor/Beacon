@@ -56,6 +56,12 @@ internal fun sampleBands(timeMs: Long): FloatArray = FloatArray(LED_COUNT) { ind
     wave * wave
 }
 
+internal fun MusicLook.sampleLevels(timeMs: Long): Long {
+    // A steady 120 BPM pulse even when the sample is only drawn on screen.
+    val pulse = if (style == MusicStyle.BPM) MusicDynamics.beatLevel(timeMs % 500, 120) else 0f
+    return levels(sampleBands(timeMs), pulse)
+}
+
 /**
  * One capture at a time for the process-wide Store. collectLatest closes the previous source
  * before starting another one, including when a rule temporarily takes the lights.
@@ -69,6 +75,8 @@ internal class MusicVisualizer(
     private val request = MutableStateFlow<MusicRequest?>(null)
     private val _status = MutableStateFlow(MusicStatus.IDLE)
     private val _levels = MutableStateFlow<Long?>(null)
+    private val _bpm = MutableStateFlow<Int?>(null)
+    val bpm = _bpm.asStateFlow()
     val status = _status.asStateFlow()
     val levels = _levels.asStateFlow()
 
@@ -102,9 +110,8 @@ internal class MusicVisualizer(
         val start = SystemClock.elapsedRealtime()
         val until = if (active.limitMs > 0) start + active.limitMs else Long.MAX_VALUE
         val bridge = MusicBridgeWriter(context)
-        fun display(signal: FloatArray, at: Long) {
+        fun display(gains: Long, at: Long) {
             if (request.value != active) return
-            val gains = look().levels(signal)
             _levels.value = gains
             when (transport.value) {
                 Transport.SHIZUKU -> sendBinder(active.id, at, gains)
@@ -119,25 +126,33 @@ internal class MusicVisualizer(
                 while (true) {
                     val now = SystemClock.elapsedRealtime()
                     if (now >= until) break
-                    display(sampleBands(now - start), now)
+                    display(look().sampleLevels(now - start), now)
                     delay(33)
                 }
                 _status.value = MusicStatus.TIMED_OUT
             } else {
+                lateinit var dynamics: MusicDynamics
                 val capture = MusicCapture(
                     granted = { hasMusicPermission(context) },
                     open = { openMusicSource(context, it) },
                 )
-                _status.value = capture.run(
-                    active.allowShizuku, until, {
-                        if (it == MusicStatus.STARTING) _levels.value = null
-                        _status.value = it
-                    }, ::display,
-                )
+                _status.value = capture.run(active.allowShizuku, until, status = {
+                    if (it == MusicStatus.STARTING) {
+                        dynamics = MusicDynamics()
+                        _levels.value = null
+                        _bpm.value = null
+                    }
+                    _status.value = it
+                }) { signal, at ->
+                    dynamics.update(signal, at)
+                    _bpm.value = dynamics.bpm
+                    display(look().levels(dynamics.levels, dynamics.pulse), at)
+                }
             }
         } finally {
             bridge.close()
             _levels.value = null
+            _bpm.value = null
         }
     }
 }

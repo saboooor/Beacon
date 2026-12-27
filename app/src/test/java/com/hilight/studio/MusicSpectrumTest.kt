@@ -33,10 +33,14 @@ class MusicSpectrumTest {
         val spectrum = MusicSpectrum(size, rate)
         assertTrue(spectrum.fromAndroid(fft, 0).all { it == 0f })
         fft[6] = 96
-        assertEquals(1f, spectrum.fromAndroid(fft, 30)[1])
+        val dynamics = MusicDynamics()
+        dynamics.update(spectrum.fromAndroid(fft, 30), 30)
+        assertEquals(1f, dynamics.levels[1])
         fft[6] = 0
-        assertTrue(spectrum.fromAndroid(fft, 140)[1] in 0.36f..0.38f)
-        assertTrue(spectrum.fromAndroid(fft, 600).all { it == 0f })
+        dynamics.update(spectrum.fromAndroid(fft, 140), 140)
+        assertTrue(dynamics.levels[1] in 0.36f..0.38f)
+        dynamics.update(spectrum.fromAndroid(fft, 600), 600)
+        assertTrue(dynamics.levels.all { it == 0f })
     }
 
     @Test fun remotePcmTransformUsesLatestCompleteBlockAndSameFrequencyRanges() {

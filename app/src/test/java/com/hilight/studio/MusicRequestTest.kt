@@ -32,7 +32,11 @@ class MusicRequestTest {
         val plan = planOutput(inputs.copy(safetyGuardsDisabled = true))
         assertEquals(MusicRequest(42L, true, false, 0), plan.musicRequest(sample = true, allowShizuku = false))
         val look = MusicLook(MusicStyle.BANDS)
-        assertNotEquals(look.levels(sampleBands(0)), look.levels(sampleBands(300)))
+        assertNotEquals(look.sampleLevels(0), look.sampleLevels(300))
+        val beat = MusicLook(MusicStyle.BPM)
+        assertEquals(-1L, beat.sampleLevels(0))
+        assertEquals(0L, beat.sampleLevels(490))
+        assertEquals(-1L, beat.sampleLevels(500))
     }
 
     @Test fun onlyAChangeOfTrackPaletteOrSourceNeedsANewStream() {

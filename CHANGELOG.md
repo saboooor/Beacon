@@ -2,8 +2,9 @@
 
 ## Unreleased · 1.0.20-rc.1
 
-- Add an optional music visualizer with a level meter, per-LED frequency bands, bass pulses
-  and a silent sample. It tries Android Visualizer first and supports a Shizuku fallback.
+- Add an optional music visualizer with a level meter, per-LED frequency bands, bass pulses,
+  a BPM style and a silent sample. Fades follow the detected tempo. Beacon tries Android
+  Visualizer first and supports a Shizuku fallback.
 - Keep Beacon’s GitHub package and updater. Add a separate Play build with flexible updates,
   optional support, and no billing dependency in the GitHub APK.
 - Use the notification inspector to understand a decision and create an app rule. Fix reconnect

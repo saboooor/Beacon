@@ -98,7 +98,11 @@ with simulated levels. The sample is silent and needs no audio access.
 - **Bands** lets you tap a light on the ring to choose its frequency range. LED 1 is at the top
   and the rest follow clockwise. Multiple LEDs can follow the same band.
 - **Bass** pulses all eight LEDs together below 200 Hz.
+- **BPM** flashes the ring on each beat once the rhythm settles. The silent sample runs at 120 BPM.
 - **Off** restores the usual album colours and your saved track progress setting.
+
+All active styles fade faster on fast tracks and more slowly on slow tracks. Beacon shows the
+estimated tempo when it detects a steady beat. Otherwise it keeps the usual fade.
 
 For live music, enable **Show while playing** and allow notification access so Beacon can
 detect playback. Android calls its audio permission **Microphone**. Beacon reads the device

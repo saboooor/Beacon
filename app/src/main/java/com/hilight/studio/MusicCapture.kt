@@ -79,7 +79,7 @@ private fun checkShizukuAccess() {
 private suspend fun openShizuku(context: Context): MusicSource {
     checkShizukuAccess()
     val args = Shizuku.UserServiceArgs(ComponentName(context, ShizukuMusicCapture::class.java))
-        .processNameSuffix("music").daemon(false).version(1)
+        .processNameSuffix("music").daemon(false).version(2)
     val bound = CompletableDeferred<IMusicCapture>()
     val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, service: IBinder) {
@@ -150,7 +150,7 @@ internal class MusicCapture(
                 var nextCheck = lastSignal
                 var hadSignal = false
                 var lastFrame = lastSignal
-                var visible = false
+                var receivedFrame = false
                 val live = if (shizuku) MusicStatus.SHIZUKU else MusicStatus.ANDROID
                 while (true) {
                     currentCoroutineContext().ensureActive()
@@ -173,15 +173,16 @@ internal class MusicCapture(
                     if (bands != null) {
                         if (bands.size != LED_COUNT || bands.any { it !in 0f..1f }) break
                         lastFrame = at
-                        visible = bands.any { it > 0f }
-                        if (visible) {
+                        receivedFrame = true
+                        if (bands.any { it > 0f }) {
                             lastSignal = at
                             if (!hadSignal) status(live)
                             hadSignal = true
                         }
                         accept(bands, at)
-                    } else if (visible && at - lastFrame >= 400) {
-                        visible = false
+                    } else if (receivedFrame && at - lastFrame >= 400) {
+                        // The envelope can still be lit after a zero input.
+                        receivedFrame = false
                         accept(FloatArray(LED_COUNT), at)
                     }
                     if ((!hadSignal && at - lastSignal >= 2500) || at - lastFrame >= 2500) break
