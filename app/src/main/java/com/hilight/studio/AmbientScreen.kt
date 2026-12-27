@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -162,7 +163,8 @@ fun AmbientScreen(store: Store) {
                             ambient.rotateFade,
                         ) { store.setAmbient(ambient.copy(rotateFade = it)) }
                     }
-                    val wallpaper = wallpaperLedColours()
+                    val ctx = LocalContext.current
+                    val dark = isSystemInDarkTheme()
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilledTonalButton(
                             onClick = {
@@ -175,7 +177,7 @@ fun AmbientScreen(store: Store) {
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                         ) { ButtonLabel(stringResource(Pattern.RAINBOW.shortLabelRes)) }
                         FilledTonalButton(
-                            onClick = { store.setAmbient(ambient.copy(perLed = wallpaper)) },
+                            onClick = { store.setAmbient(ambient.copy(perLed = wallpaperLedColours(ctx, dark))) },
                             modifier = Modifier.weight(1f),
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 8.dp),
                         ) { ButtonLabel(stringResource(R.string.style_wallpaper)) }

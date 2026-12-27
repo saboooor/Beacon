@@ -178,4 +178,21 @@
     <!-- "this device" -->
     <string name="device_generic">この端末</string>
 
+    <string name="colour_blue">青</string>
+    <string name="colour_custom">カスタムカラー</string>
+    <string name="colour_cyan">水色</string>
+    <string name="colour_green">緑</string>
+    <string name="colour_light_pink">薄いピンク</string>
+    <string name="colour_orange">オレンジ</string>
+    <string name="colour_pink">ピンク</string>
+    <string name="colour_purple">紫</string>
+    <string name="colour_red">赤</string>
+    <string name="colour_white">白</string>
+    <string name="colour_yellow">黄色</string>
+    <string name="common_ok">OK</string>
+    <string name="common_stop">停止</string>
+    <string name="common_undo">元に戻す</string>
+    <string name="duration_range_hint">%1$s〜%2$s の値を入力してください。</string>
+    <string name="test_not_connected">未接続です。先に設定タブで Beacon を接続してください。</string>
+    <string name="widget_hue">色相</string>
 </resources>
