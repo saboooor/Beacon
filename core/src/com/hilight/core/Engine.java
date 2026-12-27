@@ -79,6 +79,10 @@ public final class Engine {
     private JSONObject state = new JSONObject();
     private JSONObject alert;
     private long alertId = -1;
+    private long rotationIntervalMs;
+    private long rotationFrameMs;
+    private long rotationPhaseMs;
+    private boolean startingRotation;
     private boolean lastFrameWasAlert;
     private boolean renderingPrivacy;
     private String renderedPrivacyRule;
@@ -283,6 +287,12 @@ public final class Engine {
             } else {
                 long id = a.optLong("id", -1);
                 if (id != alertId) {
+                    long interval = "notification".equals(a.optString("source"))
+                            ? a.optLong("rotationIntervalMs", 0) : 0;
+                    startingRotation = gate.isAlertHeld() && rotationIntervalMs > 0 && interval > 0;
+                    rotationIntervalMs = interval;
+                    rotationFrameMs = -1;
+                    rotationPhaseMs = 0;
                     alertId = id;
                     alert = a;
                     long asked = a.optLong("durationMs", 4000);
@@ -459,6 +469,7 @@ public final class Engine {
                     leavePrivacyRenderer();
                     cfg = alert;
                     t = gate.alertElapsed(elapsedRealtime);
+                    if (rotationIntervalMs > 0) t = rotationTime(cfg, t);
                     break;
                 case AMBIENT:
                     leavePrivacyRenderer();
@@ -661,6 +672,41 @@ public final class Engine {
             }
         }
         return !lights.isSessionOpen() && lights.isBlackClearTerminal();
+    }
+
+    private long rotationTime(JSONObject cfg, long elapsed) {
+        if (startingRotation) {
+            startingRotation = false;
+            rotationPhaseMs = firstLitOffset(cfg, elapsed);
+        }
+        // Hold the final animation position during delivery jitter. The gate and safety guard
+        // still use real elapsed time, so even a lost update cannot hold the LEDs indefinitely.
+        if (elapsed < rotationIntervalMs || rotationFrameMs < 0) {
+            rotationFrameMs = elapsed + rotationPhaseMs;
+        }
+        return rotationFrameMs;
+    }
+
+    /**
+     * Pulse, Meter and Heartbeat can start at black. On a direct rotation, enter the incoming
+     * animation at its first lit frame. Shift only its phase, leaving later rests, the watchdog
+     * and safety accounting untouched. Never substitute another colour for an all-dark look.
+     */
+    private long firstLitOffset(JSONObject cfg, long elapsed) {
+        if (!isTransientAnimationDark(cfg) && !isStrobe(cfg)) return 0;
+        int count = Math.max(1, lights.ledCount());
+        // Bound the search even for an all-black palette or a malformed cycle length.
+        long cycle = Math.max(60, Math.min(10_000, cfg.optLong("speedMs", 2000)));
+        for (int step = 0; step < 32; step++) {
+            long offset = cycle * step / 32;
+            int[] frame = renderer.frame(cfg, elapsed + offset, count);
+            for (int color : frame) {
+                if (FrameVisibility.isVisible(dim < 0.999 ? Renderer.scale(color, dim) : color)) {
+                    return offset;
+                }
+            }
+        }
+        return 0;
     }
 
     private static boolean isTransientAnimationDark(JSONObject cfg) {

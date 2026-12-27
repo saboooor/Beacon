@@ -180,6 +180,7 @@ class NotificationAlternationTest {
         assertEquals(400, json.getInt("rotateMs"))
         assertTrue(json.getBoolean("rotateFade"))
         assertEquals("notification", json.getString("source"))
-        assertEquals(4000, json.getInt("durationMs"))
+        assertEquals(4000, json.getInt("rotationIntervalMs"))
+        assertEquals(5000, json.getInt("durationMs"))
     }
 }
