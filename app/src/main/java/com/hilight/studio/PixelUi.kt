@@ -1002,6 +1002,7 @@ fun GatedDurationSlider(
         typeInSeconds = true,
     ) { formatDuration(it.toInt()) }
 
+    if (safeMaxMs >= extendedMaxMs) return
     ToggleRow(unlockLabel, unlocked) { wanted ->
         if (wanted) {
             asking = true

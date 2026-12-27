@@ -3,10 +3,13 @@ package com.hilight.studio
 import android.os.Looper
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -34,6 +37,36 @@ class PrivacyEditorRestoreTest {
             shadowOf(Looper.getMainLooper()).idle()
         }
         compose.waitForIdle()
+    }
+
+    @Test
+    fun `disabling general limits keeps both privacy phases editable`() {
+        val rule = PrivacyRule.default(PrivacyActivity.MICROPHONE)
+        var saved: PrivacyRule? = null
+        compose.setContent {
+            MaterialTheme {
+                PrivacyRuleEditorDialog(
+                    rule = rule,
+                    existing = listOf(rule),
+                    testing = false,
+                    onDismiss = {},
+                    onSave = { saved = it },
+                    onTest = {},
+                    safetyGuardsDisabled = true,
+                )
+            }
+        }
+        settle()
+        compose.onNodeWithText("Allow more than 30 seconds").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Light time")
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(45_000f) }
+        settle()
+        compose.onNodeWithContentDescription("Rest time")
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(12_000f) }
+        settle()
+        compose.onNodeWithText("Save").performClick()
+        settle()
+        assertEquals(rule.copy(lightMs = 45_000, cooldownMs = 12_000), saved)
     }
 
     @Test
