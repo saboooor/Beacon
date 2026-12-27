@@ -229,7 +229,7 @@ object Renderer {
             }
         }
 
-        val b = cfg.brightness.toDouble()
+        val b = cfg.brightness.coerceIn(Ambient.MIN_BRIGHTNESS, 1f).toDouble()
         if (b < 1.0) for (i in 0 until n) out[i] = scale(out[i], b)
         com.hilight.core.Renderer.boostFrame(out, b, cfg.notificationBoostPct)
         return out

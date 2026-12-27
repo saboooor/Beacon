@@ -16,7 +16,7 @@ class GlyphPatternsTest {
     @Test
     fun `new patterns render the same preview and device frames across timing and brightness`() {
         for (pattern in patterns) for (speed in listOf(60, 1000, 3370)) {
-            for (brightness in listOf(0f, 0.4f, 1f)) {
+            for (brightness in listOf(0f, Ambient.MIN_BRIGHTNESS, 0.4f, 1f)) {
                 val look = Ambient(
                     pattern = pattern, speedMs = speed, brightness = brightness,
                     color = 0xFF20E676.toInt(),
@@ -27,7 +27,10 @@ class GlyphPatternsTest {
                         core.frame(look.toJson(), time, LED_COUNT), Renderer.frame(pattern, time, look),
                     )
                 }
-                assertEquals(look, Ambient.fromJson(look.toPrefsJson()))
+                assertEquals(
+                    look.copy(brightness = brightness.coerceAtLeast(Ambient.MIN_BRIGHTNESS)),
+                    Ambient.fromJson(look.toPrefsJson()),
+                )
             }
         }
     }

@@ -325,4 +325,7 @@
     <string name="rules_repeat_sleep_hint">スリープ中はAndroidによりリマインダーが遅れる場合があります。アプリの動作再開時に期限を過ぎたリマインダーを1回再生します。遅れた分をまとめて再生することはありません。</string>
     <string name="rules_repeat_pulse_hint">リマインダーの点灯時間です。消灯時間を80%以上確保するため、長い点灯では最短間隔も長くなります。</string>
     <string name="rules_keyword_summary">テキストに含む: %1$s</string>
+    <plurals name="rules_import_conflicts">
+        <item quantity="other">バックアップと内容が異なる%1$d件は保存済みのルールを残しました：%2$s</item>
+    </plurals>
 </resources>

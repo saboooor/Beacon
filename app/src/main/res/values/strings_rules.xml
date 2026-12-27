@@ -215,4 +215,8 @@
     <string name="rules_repeat_sleep_hint">Android may delay reminders while asleep. When Android wakes the app, one overdue reminder can play; missed reminders never pile up.</string>
     <string name="rules_repeat_pulse_hint">Reminder pulse length. The minimum interval increases with longer pulses to keep at least 80% of the time dark.</string>
     <string name="rules_keyword_summary">Text contains: %1$s</string>
+    <plurals name="rules_import_conflicts">
+        <item quantity="one">Kept your saved version of %1$d rule that differs from the backup: %2$s</item>
+        <item quantity="other">Kept your saved version of %1$d rules that differ from the backup: %2$s</item>
+    </plurals>
 </resources>
