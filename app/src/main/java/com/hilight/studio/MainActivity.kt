@@ -238,6 +238,7 @@ private fun App(store: Store, setupRequests: Int) {
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     val snackbar = remember { SnackbarHostState() }
     AskWhenNotificationsAreNeeded(store)
+    SupportPromptOnUpdate()
     var showStatusDialog by remember { mutableStateOf(false) }
     var showConnectionDialog by remember { mutableStateOf(false) }
 

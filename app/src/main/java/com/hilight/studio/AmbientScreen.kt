@@ -74,6 +74,8 @@ fun AmbientScreen(store: Store) {
     var editingLed by rememberSaveable { mutableIntStateOf(0) }
 
     PresetsCard(store)
+    val supportPrompt = rememberSupportPromptState()
+    supportPrompt.Content(showCard = false)
     TryAnEffectCard(store)
 
     PixelCard(tone = 2) {
@@ -90,7 +92,11 @@ fun AmbientScreen(store: Store) {
                 PatternCarousel(
                     selected = ambient.pattern,
                     options = Pattern.entries,
-                    onSelect = { pattern -> store.setAmbient(ambient.copy(pattern = pattern)) },
+                    onSelect = { pattern ->
+                        supportPrompt.onPatternSelected(pattern) {
+                            store.setAmbient(store.ambient.value.copy(pattern = pattern))
+                        }
+                    },
                     ambient = ambient,
                 )
             },

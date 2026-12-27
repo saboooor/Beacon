@@ -171,10 +171,13 @@ val ADB_COMMAND_CMD =
         "--instance ${'$'}instance --exclusive --dir ${Bridge.DEVICE_DIR} " +
         "> /data/local/tmp/hilight.log 2>&1 &\""
 
+private const val PRIVACY_POLICY_URL = "https://github.com/saboooor/Beacon/blob/beacon/PRIVACY.md"
+
 @Composable
 fun SetupScreen(store: Store) {
     val ctx = LocalContext.current
     val resources = LocalResources.current
+    val supportPrompt = rememberSupportPromptState()
     val status by store.status.collectAsStateWithLifecycle()
     val masterEnabled by store.enabled.collectAsStateWithLifecycle()
     val manualCleanupPending by store.manualLedCleanupPending.collectAsStateWithLifecycle()
@@ -216,8 +219,6 @@ fun SetupScreen(store: Store) {
     var usageAccess by remember { mutableStateOf(ForegroundWatcher.hasUsageAccess(ctx)) }
     var inspecting by remember { mutableStateOf(false) }
     var forgetting by remember { mutableStateOf(false) }
-    var checkingForUpdates by remember { mutableStateOf(false) }
-    var updateResult by remember { mutableStateOf<UpdateCheckResult?>(null) }
     var selfTestCountdown by remember { mutableIntStateOf(0) }
     var selfTestWarning by remember { mutableStateOf<String?>(null) }
     var confirmingFaceDown by remember { mutableStateOf(false) }
@@ -271,16 +272,6 @@ fun SetupScreen(store: Store) {
         }
     }
 
-    val checkForUpdates: () -> Unit = {
-        checkingForUpdates = true
-        updateScope.launch {
-            updateResult = withContext(Dispatchers.IO) {
-                GitHubUpdateChecker.check(BuildConfig.VERSION_NAME)
-            }
-            checkingForUpdates = false
-        }
-    }
-
     // Only while the screen is started: a plain LaunchedEffect kept polling in the background.
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner) {
@@ -299,6 +290,8 @@ fun SetupScreen(store: Store) {
     val rendererConnected = store.isRendererConnectedForUi(status)
     val connectionNeedsAttention = !rendererConnected || !notifAccess
     val lightingPause = glowSuppression ?: pauseSuppression
+
+    supportPrompt.Content()
 
     SettingsCategory(
         key = "connection",
@@ -699,57 +692,14 @@ fun SetupScreen(store: Store) {
         }
 
         PixelCard {
-            SectionTitle(
-                stringResource(R.string.setup_updates_title),
-                trailing = {
-                    Caption(
-                        stringResource(
-                            R.string.setup_updates_installed,
-                            BuildConfig.VERSION_NAME,
-                        )
-                    )
-                },
-            )
-            when {
-                checkingForUpdates -> Caption(stringResource(R.string.setup_updates_checking))
-                updateResult == null -> Unit
-                updateResult is UpdateCheckResult.Available -> Caption(
-                    stringResource(
-                        R.string.setup_updates_available,
-                        (updateResult as UpdateCheckResult.Available).release.versionName,
-                    )
-                )
-                updateResult is UpdateCheckResult.Current ->
-                    Caption(stringResource(R.string.setup_updates_current))
-                updateResult is UpdateCheckResult.NoPublishedRelease ->
-                    Caption(stringResource(R.string.setup_updates_none))
-                else -> Caption(stringResource(R.string.setup_updates_failed))
-            }
-
-            val available = updateResult as? UpdateCheckResult.Available
-            if (available != null && !checkingForUpdates) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = { openExternalUrl(ctx, available.release.pageUrl) }) {
-                        ButtonLabel(stringResource(R.string.setup_updates_view_release))
-                    }
-                    TextButton(onClick = checkForUpdates) {
-                        ButtonLabel(stringResource(R.string.setup_updates_check_again))
-                    }
-                }
-            } else {
-                FilledTonalButton(
-                    onClick = checkForUpdates,
-                    enabled = !checkingForUpdates,
-                ) {
-                    ButtonLabel(
-                        stringResource(
-                            if (checkingForUpdates) R.string.setup_updates_checking
-                            else R.string.setup_updates_check,
-                        )
-                    )
-                }
+            SectionTitle(stringResource(R.string.setup_privacy_policy_title))
+            Caption(stringResource(R.string.setup_privacy_policy_body))
+            TextButton(onClick = { openExternalUrl(ctx, PRIVACY_POLICY_URL) }) {
+                ButtonLabel(stringResource(R.string.setup_privacy_policy_open))
             }
         }
+
+        DistributionUpdateCard()
 
         PixelCard {
             SectionTitle(stringResource(R.string.setup_priority_title))
@@ -1110,7 +1060,7 @@ private fun openShizukuListing(ctx: Context) {
         .onFailure { Toast.makeText(ctx, R.string.setup_no_browser, Toast.LENGTH_SHORT).show() }
 }
 
-private fun openExternalUrl(ctx: Context, pageUrl: String) {
+internal fun openExternalUrl(ctx: Context, pageUrl: String) {
     val uri = Uri.parse(pageUrl)
     runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
         .onFailure { Toast.makeText(ctx, R.string.setup_no_browser, Toast.LENGTH_SHORT).show() }
