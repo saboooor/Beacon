@@ -1,0 +1,1 @@
+Set a pattern for charging or incoming calls and get an optional low battery warning at 15%. Pending alerts take turns without a black gap. See why a notification lit or stayed dark and add a rule from the inspector. Quiet hours start on the minute, and reconnecting no longer replays alerts you already saw.

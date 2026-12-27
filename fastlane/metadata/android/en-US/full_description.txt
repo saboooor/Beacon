@@ -1,9 +1,13 @@
-HiLight Studio is an open-source controller for the eight-LED HiLight array on the Pixel 11 Pro, Pixel 11 Pro XL, and Pixel 11 Pro Fold running Android 17.
+Give a conversation a teal wave, an incoming call a pulse, or a favorite album its own ring of color. Beacon controls the eight rear HiLight LEDs on Pixel 11 Pro, Pixel 11 Pro XL and Pixel 11 Pro Fold running Android 17.
 
-Create solid colours and animated patterns, save presets, and let the array respond to notifications, foreground apps, selected contacts, microphone activity, or camera activity. Quiet hours, Do Not Disturb, Battery Saver, low-battery controls, and enforced runtime limits help prevent unwanted or excessive output.
+• Pick a color and pattern for an app, chat, sender or keyword. Let pending notifications take turns until you unlock or dismiss them.
+• See why an alert did or didn’t light up. Create a rule straight from the notification inspector.
+• Try gradients and animated patterns, adjust individual LEDs and save presets.
+• Match the colors of the current album cover or show a battery gauge while charging. Get three red blinks when the battery drops to 15%.
+• Light up while a selected app is open or the camera or microphone is in use. Set quiet hours and choose how long the LEDs stay on.
 
-The app automatically uses root access when it is available. Shizuku and an ADB-started helper are supported as alternatives. Privileged access must be restored after a reboot.
+To control the LEDs, connect through Shizuku, a helper you start with ADB, or a root manager on an already rooted phone. Shizuku and ADB may need to be started again after a reboot. Beacon does not root your phone.
 
-HiLight Studio has no advertising, analytics, account system, or telemetry. Rules, remembered chat names, and settings remain on the device. Notification contents, audio, and video are never recorded or uploaded. The internet is used only when you manually request an update check.
+Notification rules and media lighting use notification access. Rules for an open app use usage access. Matching happens on the phone. You choose when to export rules or presets. Beacon has no ads, analytics or sign-in. Google Play handles app updates and optional one-time or monthly support payments. All lighting features are free.
 
-This is experimental software for specific hardware. It is not affiliated with or endorsed by Google. Review the setup instructions and safety notes before use.
+Beacon is experimental software for supported hardware. Review the setup and safety guidance before use. Beacon is independent of Google.
