@@ -486,14 +486,27 @@ class MediaTracker(
         /**
          * Extracts 8 raw LED colors from a Bitmap album cover before LED visibility/brightness optimization.
          */
-        fun extractRawLedColors(bitmap: Bitmap): List<Int> {
-            val size = 48
-            val scaled = if (bitmap.width != size || bitmap.height != size) {
-                runCatching { Bitmap.createScaledBitmap(bitmap, size, size, true) }.getOrDefault(bitmap)
-            } else bitmap
+        fun extractRawLedColors(bitmap: Bitmap): List<Int> = sampleArtwork { size, pixels ->
+            val scaled = if (bitmap.width == size && bitmap.height == size) bitmap
+                else Bitmap.createScaledBitmap(bitmap, size, size, true)
+            // Scaling can preserve HARDWARE, whose pixels cannot be read directly. Copy only
+            // the thumbnail and leave ownership of the player's original bitmap unchanged.
+            val readable = if (scaled.config == Bitmap.Config.HARDWARE) {
+                checkNotNull(scaled.copy(Bitmap.Config.ARGB_8888, false))
+            } else scaled
+            readable.getPixels(pixels, 0, size, 0, 0, size, size)
+        }
 
-            val pixels = IntArray(scaled.width * scaled.height)
-            scaled.getPixels(pixels, 0, scaled.width, 0, 0, scaled.width, scaled.height)
+        internal fun sampleArtwork(read: (Int, IntArray) -> Unit): List<Int> {
+            val size = 48
+            val pixels = IntArray(size * size)
+            try {
+                read(size, pixels)
+            } catch (_: RuntimeException) {
+                // A player can recycle artwork during a session update. Never retry a failed
+                // read at full resolution or let it escape the media callback.
+                return fallbackLedColors(42)
+            }
             return extractRawLedColorsFromPixels(pixels)
         }
 
