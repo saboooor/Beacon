@@ -2,8 +2,10 @@
 # Builds a verified Beacon release with the permanent signing identity.
 # Signing settings come from the environment or from the git-ignored scripts/signing.local.env
 # (copy scripts/signing.local.env.example). Passwords come from the environment or macOS Keychain
-# and exist only in this short-lived, no-daemon build.
+# and exist only in this short-lived, no-daemon build. The configuration cache is off here, so they
+# are never written to the project's .gradle folder.
 set -euo pipefail
+umask 077
 
 SCRIPT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 if [ -n "${HILIGHT_PROJECT_DIR:-}" ]; then
@@ -15,14 +17,19 @@ else
 fi
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
 DEVICE=""
+EDITION=github
 
 usage() {
-  echo "Usage: $(basename "$0") [--device SERIAL]"
-  echo "Builds and verifies the signed APK. --device also installs it with Android CLI."
+  echo "Usage: $(basename "$0") [--play] [--device SERIAL]"
+  echo "Builds the signed GitHub APK or, with --play, the Play APK and AAB. --device installs the APK."
 }
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
+    --play)
+      EDITION=play
+      shift
+      ;;
     --device)
       [ "$#" -ge 2 ] || { usage >&2; exit 2; }
       DEVICE="$2"
@@ -56,14 +63,21 @@ fi
 KEYSTORE="$HILIGHT_STORE_FILE"
 KEY_ALIAS="$HILIGHT_KEY_ALIAS"
 EXPECTED_CERT="$(printf '%s' "$HILIGHT_EXPECTED_CERT" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
-OUTPUT_ROOT="${HILIGHT_RELEASE_OUTPUT_DIR:-$ROOT/app/release}"
+[[ "$EXPECTED_CERT" =~ ^[0-9a-f]{64}$ ]] || { echo "invalid certificate digest" >&2; exit 1; }
+if [ "$EDITION" = play ]; then
+  TASKS=(:app:assemblePlayRelease :app:bundlePlayRelease)
+  OUTPUT_ROOT="${HILIGHT_PLAY_OUTPUT_DIR:-$ROOT/app/release/play}"
+else
+  TASKS=(:app:assembleGithubRelease)
+  OUTPUT_ROOT="${HILIGHT_RELEASE_OUTPUT_DIR:-$ROOT/app/release}"
+fi
 
 [ -f "$KEYSTORE" ] || { echo "missing release keystore: $KEYSTORE" >&2; exit 1; }
 [ -x "$ROOT/gradlew" ] || { echo "missing Gradle wrapper" >&2; exit 1; }
 [ -d "$SDK" ] || { echo "missing Android SDK: $SDK" >&2; exit 1; }
 
 cleanup() {
-  unset STORE_PASSWORD KEY_PASSWORD
+  unset STORE_PASSWORD KEY_PASSWORD HILIGHT_STORE_PASSWORD HILIGHT_KEY_PASSWORD
 }
 trap cleanup EXIT HUP INT TERM
 
@@ -90,11 +104,11 @@ HILIGHT_STORE_FILE="$KEYSTORE" \
 HILIGHT_STORE_PASSWORD="$STORE_PASSWORD" \
 HILIGHT_KEY_ALIAS="$KEY_ALIAS" \
 HILIGHT_KEY_PASSWORD="$KEY_PASSWORD" \
-  ./gradlew --no-daemon :app:assembleRelease
+  ./gradlew --no-daemon --no-configuration-cache "${TASKS[@]}"
 
 cleanup
 
-APK="$ROOT/app/build/outputs/apk/release/app-release.apk"
+APK="$ROOT/app/build/outputs/apk/$EDITION/release/app-$EDITION-release.apk"
 [ -f "$APK" ] || {
   echo "signed APK was not produced; refusing any unsigned release artifact" >&2
   exit 1
@@ -107,21 +121,39 @@ AAPT2="$(find "$SDK/build-tools" -maxdepth 2 -type f -name aapt2 -print \
 [ -x "$APKSIGNER" ] || { echo "missing apksigner" >&2; exit 1; }
 [ -x "$AAPT2" ] || { echo "missing aapt2" >&2; exit 1; }
 
-CERT="$($APKSIGNER verify --print-certs "$APK" \
-  | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print tolower($2); exit}')"
+CERT="$("$APKSIGNER" verify --print-certs "$APK" \
+  | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print tolower($2)}')"
 [ "$CERT" = "$EXPECTED_CERT" ] || {
   echo "release certificate mismatch; refusing artifact" >&2
   exit 1
 }
 
-VERSION="$($AAPT2 dump badging "$APK" \
-  | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p" \
-  | head -1)"
-[ -n "$VERSION" ] || { echo "could not read APK version" >&2; exit 1; }
-
+BADGING="$("$AAPT2" dump badging "$APK")"
+VERSION="$(sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p" <<<"$BADGING")"
+VERSION_CODE="$(sed -n "s/^package:.*versionCode='\([^']*\)'.*/\1/p" <<<"$BADGING")"
+PACKAGE="$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" <<<"$BADGING")"
+[ -n "$VERSION" ] && [ -n "$VERSION_CODE" ] || { echo "could not read APK version" >&2; exit 1; }
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
-DEST_DIR="$OUTPUT_ROOT/v$VERSION"
-DEST="$DEST_DIR/Beacon-v${VERSION}-experimental-signed-${STAMP}.apk"
+if [ "$EDITION" = play ]; then
+  BUNDLE="$ROOT/app/build/outputs/bundle/playRelease/app-play-release.aab"
+  ANDROID_HOME="$SDK" ./scripts/check-distributions.sh "$APK"
+  jarsigner -verify "$BUNDLE" >/dev/null 2>&1 \
+    || { echo "App Bundle signature verification failed" >&2; exit 1; }
+  BUNDLE_CERT="$(keytool -J-Duser.language=en -printcert -jarfile "$BUNDLE" \
+    | awk -F': ' '/SHA256:/ && !seen++ {print $2}' \
+    | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+  [ "$BUNDLE_CERT" = "$EXPECTED_CERT" ] || {
+    echo "App Bundle certificate mismatch; refusing artifacts" >&2
+    exit 1
+  }
+  DEST_DIR="$OUTPUT_ROOT/v$VERSION-code$VERSION_CODE"
+  DEST="$DEST_DIR/Beacon-v${VERSION}-play-signed-${STAMP}.apk"
+  BUNDLE_DEST="$DEST_DIR/Beacon-v${VERSION}-play-upload-${STAMP}.aab"
+else
+  [ "$PACKAGE" = "ca.saboor.beacon" ] || { echo "unexpected GitHub package: $PACKAGE" >&2; exit 1; }
+  DEST_DIR="$OUTPUT_ROOT/v$VERSION"
+  DEST="$DEST_DIR/Beacon-v${VERSION}-experimental-signed-${STAMP}.apk"
+fi
 mkdir -p "$DEST_DIR"
 chmod 700 "$OUTPUT_ROOT" "$DEST_DIR"
 cp "$APK" "$DEST"
@@ -130,6 +162,12 @@ chmod 600 "$DEST"
 echo "Signed APK: $DEST"
 echo "Certificate SHA-256: $CERT"
 shasum -a 256 "$DEST"
+if [ "$EDITION" = play ]; then
+  cp "$BUNDLE" "$BUNDLE_DEST"
+  chmod 600 "$BUNDLE_DEST"
+  echo "Signed Play App Bundle: $BUNDLE_DEST"
+  shasum -a 256 "$BUNDLE_DEST"
+fi
 
 if [ -n "$DEVICE" ]; then
   command -v android >/dev/null || { echo "Android CLI is not installed" >&2; exit 1; }

@@ -216,4 +216,7 @@
     <string name="setup_test_needs_rule">Add a rule for Beacon or Any app first.</string>
     <string name="setup_tile_already_added">Tile already added</string>
     <string name="shizuku_restart_app">Restart app</string>
+    <string name="setup_privacy_policy_body">Read what Beacon accesses, keeps on this device, and never sends.</string>
+    <string name="setup_privacy_policy_open">Privacy policy</string>
+    <string name="setup_privacy_policy_title">Privacy</string>
 </resources>

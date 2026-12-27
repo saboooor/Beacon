@@ -30,8 +30,8 @@ android {
         // supported hardware prevents installation on devices the renderer cannot support.
         minSdk = 37
         targetSdk = 37
-        versionCode = 17
-        versionName = "1.0.15-rc.1"
+        versionCode = 22
+        versionName = "1.0.20-rc.1"
     }
 
     signingConfigs {
@@ -43,6 +43,18 @@ android {
                 keyAlias = signingValue("keyAlias", "HILIGHT_KEY_ALIAS")
                 keyPassword = signingValue("keyPassword", "HILIGHT_KEY_PASSWORD")
             }
+        }
+    }
+
+    // Keep direct upgrades on the original Beacon ID. Play installs and updates independently.
+    flavorDimensions += "store"
+    productFlavors {
+        create("github") {
+            dimension = "store"
+        }
+        create("play") {
+            dimension = "store"
+            applicationIdSuffix = ".play"
         }
     }
 
@@ -95,6 +107,9 @@ dependencies {
     implementation("androidx.core:core-ktx:1.19.0")
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
+    add("playImplementation", "com.google.android.play:app-update:2.1.0")
+    add("playImplementation", "com.google.android.play:app-update-ktx:2.1.0")
+    add("playImplementation", "com.android.billingclient:billing:9.1.0")
     testImplementation("junit:junit:4.13.2")
     // Android's org.json methods are framework stubs in local JVM tests; this supplies the real
     // implementation for preference/state round-trip tests and is not packaged in the APK.

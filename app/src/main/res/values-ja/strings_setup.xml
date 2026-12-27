@@ -325,4 +325,7 @@
     <string name="setup_test_needs_rule">先に Beacon または「すべてのアプリ」のルールを追加してください。</string>
     <string name="setup_tile_already_added">タイルは追加済みです</string>
     <string name="shizuku_restart_app">アプリを再起動</string>
+    <string name="setup_privacy_policy_body">Beacon がアクセスする情報、この端末に保存する情報、外部へ送信しない情報を確認できます。</string>
+    <string name="setup_privacy_policy_open">プライバシーポリシー</string>
+    <string name="setup_privacy_policy_title">プライバシー</string>
 </resources>
