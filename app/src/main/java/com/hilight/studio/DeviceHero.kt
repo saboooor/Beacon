@@ -9,12 +9,16 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -32,7 +36,6 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -107,8 +110,11 @@ fun DeviceHero(
     modifier: Modifier = Modifier,
     profile: DeviceProfile = rememberDeviceProfile(),
     heightDp: Int = 190,
+    /** False while the LEDs aren't actually animating the look: a still frame, no frame loop. */
+    animate: Boolean = true,
 ) {
-    val frame = rememberLedFrame(pattern, cfg, active && profile.hasHiLight)
+    val (onScreen, tracking) = rememberOnScreen()
+    val frameState = rememberLedFrame(pattern, cfg, active && profile.hasHiLight && onScreen, animate)
     val bloom by animateFloatAsState(
         targetValue = if (active && profile.hasHiLight) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessLow),
@@ -130,9 +136,11 @@ fun DeviceHero(
             .fillMaxWidth()
             .height(heightDp.dp)
             .clip(RoundedCornerShape(26.dp))           // the device is cropped by the card edge
+            .then(tracking)
             .semantics { contentDescription = description },
     ) {
         Canvas(Modifier.fillMaxWidth().height(heightDp.dp)) {
+            val frame = frameState.value
             drawRect(Stage)
             drawRect(
                 brush = Brush.radialGradient(
@@ -196,7 +204,7 @@ private fun DrawScope.drawBody(left: Float, top: Float, w: Float, h: Float, corn
 }
 
 /** Pro and Pro XL: full-width pill, three lenses, HiLight at the right-hand end. */
-private fun DrawScope.drawVisorBar(
+internal fun DrawScope.drawVisorBar(
     frame: IntArray,
     left: Float,
     top: Float,
@@ -242,7 +250,7 @@ private fun DrawScope.drawVisorBar(
 }
 
 /** Pro Fold: compact camera block in the top-left corner, HiLight inside it. */
-private fun DrawScope.drawFoldCameraBlock(
+internal fun DrawScope.drawFoldCameraBlock(
     frame: IntArray,
     left: Float,
     top: Float,
@@ -309,7 +317,7 @@ private fun DrawScope.drawHiLightDisc(colors: IntArray, center: Offset, radius: 
         LensRing.copy(alpha = 0.5f),
         radius = radius * 1.12f,
         center = center,
-        style = Stroke(width = maxOf(1.5f, radius * 0.07f)),
+        style = Stroke(width = size.height * 0.0025f),
     )
 
     if (bloom <= 0.01f || colors.isEmpty()) {
@@ -407,53 +415,117 @@ private fun DrawScope.drawSpill(colors: IntArray, left: Float, top: Float, phone
  * screen matches what the LEDs are doing.
  */
 @Composable
-fun rememberLedFrame(pattern: Pattern, cfg: Ambient, active: Boolean = true): IntArray {
-    val dark = IntArray(LED_COUNT) { 0xFF000000.toInt() }
-    val frame by produceState(dark, pattern, cfg, active) {
+fun rememberLedFrame(
+    pattern: Pattern,
+    cfg: Ambient,
+    active: Boolean = true,
+    animate: Boolean = true,
+): State<IntArray> {
+    val frame = remember { mutableStateOf(DARK_FRAME) }
+    // The frame clock is monotonic and pauses while the app is stopped, so the loop neither runs in
+    // the background (C-17) nor sees time step backwards and draw corrupt colours (N-20). Callers
+    // read the state while drawing, so each frame redraws without recomposing.
+    LaunchedEffect(pattern, cfg, active, animate) {
         if (!active) {
-            value = dark
-            return@produceState
+            frame.value = DARK_FRAME
+            return@LaunchedEffect
         }
-        val start = System.currentTimeMillis()
+        // Off, solid, gradient and an unrotated custom look never change: draw them once.
+        if (Renderer.isStatic(pattern, cfg)) {
+            frame.value = Renderer.frame(pattern, 0, cfg)
+            return@LaunchedEffect
+        }
+        // Not animating right now (FAIL-7): one representative frame, and no frame loop.
+        if (!animate) {
+            frame.value = stillFrame(pattern, cfg)
+            return@LaunchedEffect
+        }
+        var start = -1L
+        var last = -1L
         while (true) {
-            value = Renderer.frame(pattern, System.currentTimeMillis() - start, cfg)
-            delay(33)                       // Light.getMinUpdatePeriodMillis()
+            withFrameMillis { now ->
+                if (start < 0) start = now
+                if (last < 0 || now - last >= PREVIEW_FRAME_MS) {
+                    last = now
+                    frame.value = Renderer.frame(pattern, now - start, cfg)
+                }
+            }
         }
     }
     return frame
 }
 
-/** Renders the 8 LEDs arranged in a circle preview for rule and style cards. */
+/**
+ * The brightest of a few seconds of frames, so a still preview of an animated look shows its
+ * colours rather than whichever moment of a fade or chase time zero happens to be.
+ */
+internal fun stillFrame(pattern: Pattern, cfg: Ambient): IntArray =
+    (0L..STILL_SAMPLE_SPAN_MS step STILL_SAMPLE_STEP_MS)
+        .map { Renderer.frame(pattern, it, cfg) }
+        .maxBy { frame -> frame.sumOf { (it shr 16 and 0xFF) + (it shr 8 and 0xFF) + (it and 0xFF) } }
+
+private const val STILL_SAMPLE_SPAN_MS = 4_000L
+private const val STILL_SAMPLE_STEP_MS = 100L
+
+/** Light.getMinUpdatePeriodMillis(): the hardware's own frame period. */
+private const val PREVIEW_FRAME_MS = 33L
+private val DARK_FRAME = IntArray(LED_COUNT) { 0xFF000000.toInt() }
+
+/** Tracks whether this layout is on screen, so previews scrolled out of view stop animating. */
+@Composable
+private fun rememberOnScreen(): Pair<Boolean, Modifier> {
+    var onScreen by remember { mutableStateOf(true) }
+    return onScreen to Modifier.onGloballyPositioned { onScreen = !it.boundsInWindow().isEmpty }
+}
+
+/** Compact strip used on rule cards: an abstraction of the array, one dot per addressable LED. */
 @Composable
 fun LedStrip(
     pattern: Pattern,
     cfg: Ambient,
     modifier: Modifier = Modifier,
     active: Boolean = true,
-    heightDp: Int = 48,
+    heightDp: Int = 40,
 ) {
-    val sizeDp = maxOf(44, heightDp)
-    Box(
-        modifier = modifier
+    val (onScreen, tracking) = rememberOnScreen()
+    val frame = rememberLedFrame(pattern, cfg, active && onScreen)
+    val patternName = stringResource(pattern.labelRes)
+    val label = if (active) stringResource(R.string.hero_strip_preview, patternName)
+    else stringResource(R.string.hero_strip_off, patternName)
+    Canvas(
+        modifier
             .fillMaxWidth()
-            .height(sizeDp.dp),
-        contentAlignment = Alignment.Center,
+            .height(heightDp.dp)
+            .then(tracking)
+            .semantics { contentDescription = label },
     ) {
-        HiLightDiscPreview(
-            pattern = pattern,
-            cfg = cfg,
-            active = active,
-            modifier = Modifier.size(sizeDp.dp),
-        )
+        val frame = frame.value
+        val n = frame.size
+        val gap = size.width / (n * 3.2f)
+        val d = (size.width - gap * (n - 1)) / n
+        val r = minOf(d, size.height) / 2.6f
+        for (i in 0 until n) {
+            val c = Color(frame[i])
+            val cx = i * (d + gap) + d / 2f
+            val cyc = size.height / 2f
+            val lum = (c.red + c.green + c.blue) / 3f
+            if (lum > 0.02f) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(c.copy(alpha = 0.45f * lum), Color.Transparent),
+                        center = Offset(cx, cyc),
+                        radius = r * 3.4f,
+                    ),
+                    radius = r * 3.4f,
+                    center = Offset(cx, cyc),
+                )
+            }
+            drawCircle(Color.Black.copy(alpha = 0.14f), radius = r * 1.2f, center = Offset(cx, cyc))
+            drawCircle(c, radius = r, center = Offset(cx, cyc))
+        }
     }
 }
 
-/**
- * Accurately renders the 8 physical addressable LEDs arranged on the hardware ring.
- *
- * Each of the 8 LEDs is rendered as a distinct physical emitter element with its own
- * core diode, hot center highlight, and radiant bloom.
- */
 private fun DrawScope.drawHiLight8LedRing(
     colors: IntArray,
     center: Offset,
@@ -600,8 +672,9 @@ fun HiLightDiscPreview(
     active: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val frame = rememberLedFrame(pattern, cfg, active)
-    val bloom by animateFloatAsState(
+    val (onScreen, tracking) = rememberOnScreen()
+    val frame = rememberLedFrame(pattern, cfg, active && onScreen)
+    val bloom = animateFloatAsState(
         targetValue = if (active) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessLow),
         label = "disc_preview_bloom",
@@ -611,11 +684,10 @@ fun HiLightDiscPreview(
     else stringResource(R.string.hero_array_off)
 
     Canvas(
-        modifier = modifier.semantics { contentDescription = label },
+        modifier = modifier.then(tracking).semantics { contentDescription = label },
     ) {
         val center = Offset(size.width / 2f, size.height / 2f)
         val outerRadius = minOf(size.width, size.height) * 0.42f
-        drawHiLight8LedRing(frame, center, outerRadius, bloom)
+        drawHiLight8LedRing(frame.value, center, outerRadius, bloom.value)
     }
 }
-

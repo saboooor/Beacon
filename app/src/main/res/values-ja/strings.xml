@@ -1,0 +1,4 @@
+<resources>
+    <string name="colour_hex">カラーコード</string>
+    <string name="colour_original">元の色に戻す</string>
+</resources>
