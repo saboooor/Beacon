@@ -84,7 +84,7 @@ internal object RuleBackup {
         if (o.has("look")) validateLook(o.getJSONObject("look"))
     }
 
-    private fun validateLook(o: JSONObject) {
+    internal fun validateLook(o: JSONObject) {
         pattern(o)
         number(o, "color", 0.0, 4294967295.0)
         number(o, "secondColor", 0.0, 4294967295.0)
