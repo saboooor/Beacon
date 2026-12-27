@@ -112,6 +112,24 @@ class DeviceSignalsTest {
         assertFalse(events.observe(true, 100, 80))
     }
 
+    @Test fun continuousChargingWaitsForDndAndStopsOnListenerLoss() {
+        val settings = DeviceSignalSettings(chargingEnabled = true, charging247 = true)
+        val filters = listOf(null, NotificationManager.INTERRUPTION_FILTER_ALL,
+            NotificationManager.INTERRUPTION_FILTER_PRIORITY, NotificationManager.INTERRUPTION_FILTER_ALL,
+            NotificationManager.INTERRUPTION_FILTER_UNKNOWN)
+        assertEquals(listOf(false, true, false, true, false), filters.map {
+            settings.showContinuousCharging(plugged = true, respectDnd = true, dndBlocked = dndBlocksSignals(it))
+        })
+    }
+
+    @Test fun ignoringDndDoesNotBypassOtherChargingRequirements() {
+        val settings = DeviceSignalSettings(chargingEnabled = true, charging247 = true)
+        assertTrue(settings.showContinuousCharging(plugged = true, respectDnd = false, dndBlocked = true))
+        assertFalse(settings.showContinuousCharging(plugged = false, respectDnd = false, dndBlocked = true))
+        assertFalse(settings.copy(chargingEnabled = false).showContinuousCharging(true, false, false))
+        assertFalse(settings.copy(charging247 = false).showContinuousCharging(true, false, false))
+    }
+
     @Test fun dndOnlySignalsOffToOnTransitions() {
         val all = NotificationManager.INTERRUPTION_FILTER_ALL
         val priority = NotificationManager.INTERRUPTION_FILTER_PRIORITY

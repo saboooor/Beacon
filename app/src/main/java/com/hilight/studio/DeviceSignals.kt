@@ -30,6 +30,13 @@ data class DeviceSignalSettings(
     val callColor: Int = 0xFF00E676.toInt(),
 )
 
+/** A continuous gauge can run with Live off, but still observes the charging DND policy. */
+internal fun DeviceSignalSettings.showContinuousCharging(
+    plugged: Boolean,
+    respectDnd: Boolean,
+    dndBlocked: Boolean,
+): Boolean = chargingEnabled && charging247 && plugged && !(respectDnd && dndBlocked)
+
 internal fun chargingSignalLook(settings: DeviceSignalSettings, percent: Int): Ambient {
     if (settings.chargingPerLedEnabled && percent < settings.fullPercent) {
         return Ambient(
@@ -239,7 +246,9 @@ class DeviceSignals(
 
     fun onInterruptionFilterChanged(filter: Int) {
         val activated = dndWasActivated(previousFilter, filter)
+        val wasBlocked = shouldSuppressForDnd
         previousFilter = filter
+        if (wasBlocked != shouldSuppressForDnd && settings.value.chargingEnabled) onStateChanged()
         if (masterEnabled && settings.value.dndEnabled && activated) {
             show(OWNER_DND, Ambient(pattern = Pattern.PULSE, color = settings.value.dndColor, speedMs = 1000), SIGNAL_DURATION_MS)
         }
