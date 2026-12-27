@@ -6,16 +6,16 @@ Pro XL, and Pro Fold on Android 17.
 ## Before opening a pull request
 
 1. Keep changes focused and explain the user-visible effect.
-2. Run `./gradlew :app:testDebugUnitTest :app:build :app:lint`.
+2. Run `./gradlew --no-daemon :app:testGithubDebugUnitTest :app:testPlayDebugUnitTest :app:build :app:lint :app:lintPlayDebug :app:bundlePlayRelease`.
 3. For renderer, transport, or timing changes, test on a supported physical device and state the
    model, Android build, transport, and observed result in the pull request.
 4. Do not weaken the limits in `Engine` without an explicit safety rationale and device evidence.
 
 ## Building from source
 
-Use Android Studio with Android SDK platform 37.0 and JDK 21. Run
-`./gradlew :app:testDebugUnitTest :app:build :app:lint` for a local build, or see
-[docs/RELEASING.md](docs/RELEASING.md) for the maintainer release process.
+Use Android SDK platform 37.0 and JDK 21. Run `./scripts/build-helper.sh` and
+`./scripts/check-distributions.sh` after the Gradle checks. See
+[the release instructions](docs/RELEASING.md) for artifact details.
 
 ## Reporting bugs
 

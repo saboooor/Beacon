@@ -1,6 +1,81 @@
-# Changelog
+# Beacon changelog
 
-All notable changes to HiLight Studio are documented here.
+## Unreleased · 1.0.20-rc.1
+
+- Keep Beacon’s GitHub package and updater. Add a separate Play build with flexible updates,
+  optional support, and no billing dependency in the GitHub APK.
+- Use the notification inspector to understand a decision and create an app rule. Fix reconnect
+  replays, sender rules in groups, delayed quiet hours and stale alerts.
+- Keep the brightness boost and direct handoffs between pending notifications. Preserve media
+  lighting, gradient fades and continuous charging. Pulse the last visible segment of the gauge.
+- Add charging and call styles, automatic battery colours and a low-battery warning at 15%.
+- Retain saved rules during a conflicting import, report differences and keep other additions.
+- Recover renderer connections using identity and deadline checks. Add **Light again** to the
+  existing three-tab layout and keep camera and microphone timing controls available.
+- Update English and Japanese labels and disclosures.
+
+See the [integration comparison](docs/UPSTREAM.md) for the differences between the projects.
+
+## HiLight Studio release history
+
+The entries below are the original project's release notes. Their dates, package identities,
+device observations and store submissions describe HiLight Studio.
+
+## 1.0.20-rc.1 — 2026-12-25 on Google Play, 2026-12-26 on GitHub
+
+Added
+- The notification inspector shows what HiLight decided for each notification, for example "App rule matched. No light: Do Not Disturb." A notification that no rule matched has an "Add app rule" button.
+- A new rule starts with a color that no other rule uses.
+- "Low battery warning" in Setup → Device signals: three red blinks when an unplugged phone falls to 15%. It is off by default. Battery Saver and "Pause on low battery" don't hide it; quiet hours, Do Not Disturb and face-down mode do.
+- A Quick Settings tile can be added from Setup.
+- Motion that shows what changed: rules slide to their new place, options unfold from their switch, a new rule or saved style scrolls into view, Stop drains with the time left of a test, and the Live screen changes smoothly. With "Remove animations" on, everything changes at once.
+
+Changed
+- The notification inspector leaves out ongoing notifications such as music, timers and calls. They never light, and they pushed the real ones off the list.
+- Play edition only: the first open after this update shows a small card with what is new, on a close-up of the camera bar. A tap outside the card closes it. The card opens dark, the camera bar slides in and its lights come on one by one; the light then plays each line in turn, and a tap on a line plays it again. The support choices are below. A monthly supporter sees a thank-you instead. A lifetime supporter gets a pop-up of their own: "Thank you for supporting HiLight Studio" with their light ring, its heart beating with the light.
+- Play edition only: a lifetime supporter gets a ring of light around the heart in the support card.
+- Play edition only: the app is now called HiLight Studio, like the GitHub edition. The privacy text says what internet access is for: Google Play uses it for app updates and support payments.
+- Clearer Live, Apps, Style and Setup screens in English and Japanese. Unsaved edits survive rotation, and controls fit at large text sizes.
+- An "alert only once" update lights a text rule the first time it matches.
+- "Learn the next message" ends after five minutes.
+- Do Not Disturb stops a flash that is already playing, and quiet hours start on their minute.
+- The light process turns the LEDs off and ends when the app is uninstalled. The renderer revision is now 15, so an older running renderer is replaced after the update.
+
+Fixed
+- The app starts even when a saved setting is damaged.
+- Switching HiLight off is repeated until storage takes it, so an old look can't stay lit.
+- An older alert no longer replaces a newer one, and shown notifications no longer flash again after a reconnect.
+- A rule for one person no longer lights for everyone in a group that person is in.
+- Importing rules keeps chats that share a name, and imported rules can always be exported again.
+- The inspector no longer keeps message text in memory.
+
+Not confirmed on a phone yet: root on KernelSU, stopping the light after an uninstall, and the smoothness of the new motion.
+
+## 1.0.19-rc.1 — 2026-11-11
+
+- Fixed a likely cause of root startup timing out (`phase cleanup, failure timeout`) after a reboot or with a leftover renderer: the cleanup scan no longer starts a `readlink` process per kernel thread. An old renderer now gets TERM, then KILL after about five seconds if the exact same process is still running; the overall limit is 15 seconds. Copy LED diagnostics adds `renderer_stuck` and `other_renderer_running`. After a reboot, root no longer tries to stop the previous boot's renderer; the app forgets it, because that stop call is what timed out under KernelSU. False "renderer stuck" reports are also fewer. A previous renderer that already exited, or whose process ID now belongs to a kernel thread, no longer makes every root retry fail. This has been unit tested only and needs confirmation on a rooted Pixel 11 Pro with KernelSU.
+- Fixed a crash reported by Play (IllegalStateException in Shizuku's permission check, 4 crash clusters in 1.0.18-rc.1): HiLight now treats a Shizuku that has not accepted it as Failed and shows "Shizuku didn't accept HiLight. Restart the app to connect again." with a new Restart app button next to Retry and Open Shizuku, instead of crashing. Checked on a Pixel 11 Pro XL in both editions: stopping Shizuku while the app was open no longer crashed it, and Restart app reconnected. A stuck Shizuku status check no longer blocks the next one after Shizuku comes back.
+- Root is found again after a reboot or app update without a hard restart: while root shows Unavailable, HiLight looks for su again about every five seconds, and starts root by itself when it appears and HiLight is on. Needs confirmation on a rooted Pixel 11 Pro.
+- The Live screen now says "Not connected" when no renderer is connected (tap opens Setup), "Paused" with the reason when a guard holds the LEDs dark, and "resting" during the duty-cycle rest, instead of showing "on".
+- The app no longer freezes if the renderer stalls: Shizuku status checks run off the main thread and wait at most one second, reporting the last known status as unconfirmed.
+- Copy LED diagnostics (schema 4) adds Shizuku state and the reasons the light may stay dark (notification access, quiet hours, Do Not Disturb, face-down, screen). Fixed fields only, no raw error text or notification content.
+- Added "Color follows battery level" in Setup → Device signals: while charging, the color moves from red through amber to green with the battery. It works with every charging style and the battery-level bar, and is off by default.
+- Added a Call style choice for the incoming-call signal in Setup → Device signals, with the same styles as charging. Pulse remains the default, so nothing changes until you pick another style. The call light no longer restarts its animation every two seconds while ringing. The renderer revision is now 9, so an older running renderer is replaced after the update.
+- Grouped Setup into five collapsible sections: Connection and permissions, When lights show, Device signals, Testing and diagnostics, and App. Connection opens by itself when the renderer or notification access needs attention. Open and closed sections and the scroll position survive switching tabs, and TalkBack reads Expanded or Collapsed with each section title.
+- Shorter text throughout: helper lines under settings, cards and buttons are now one sentence or removed (English and Japanese). Confirmation and safety warnings are unchanged.
+- The "Try an effect" buttons can no longer be tapped while they are disabled (switch off or no renderer); before, a tap started a test that showed nothing.
+- Play edition only: a redesigned support pop-up with eight animated LEDs (a still rainbow when animations are turned off), the two prices, Maybe later and one line of renewal terms. It also shows once on the first open after an update, never on a fresh install, never for supporters (it waits for Google Play to confirm ownership), and at most once per version; it counts as shown only after you answer it, so rotating the phone can't lose it. Monthly support is remembered offline, a purchase Google Play has not confirmed shows Try again, and the attribution card's caption was removed.
+- Play edition only: the support buttons now always respond to a tap, explain why Google Play could not load the product, and offer Try again. Try again also re-checks owned purchases, so a purchase whose acknowledgement failed is retried, and "already owned" now grants the badge. Tapping while prices are still loading waits instead of showing "unavailable", a cancelled pending payment no longer leaves "Payment is pending", monthly supporters are remembered when offline, and the log names Google Play's reason when a product is missing. The buttons can no longer stay on "connecting" after Play disconnects.
+- Existing rules, settings and renderer ownership safeguards remain intact. Stuck-LED (#28) and recording-only tally (#42) reports are not addressed in this version.
+- Experimental GitHub release; the separate Play edition is intended for Open testing.
+
+## 1.0.18-rc.1 — 2026-10-06
+
+- Added charging styles including heartbeat, pulse and rainbow in Setup → Device signals. Existing blinking defaults, charged color, battery gauge and brief display limits are preserved.
+- Fixed Shizuku recovery when its manager returns before the previous renderer finishes exiting. Disconnect now cancels queued reconnects without leaving an unnecessary reconnection block.
+- Improved root recovery from unreadable cached status and previous-boot heartbeats, and restored root startup when availability arrives during initial renderer discovery.
+- Existing rules, settings and renderer ownership safeguards remain intact. These recovery changes need affected-device confirmation; the reported KernelSU cleanup timeout is not confirmed resolved.
+- Experimental GitHub release; the separate Play edition is intended for Open testing.
 
 ## 1.0.15-rc.1 — 2026-09-20
 
@@ -45,11 +120,11 @@ All notable changes to HiLight Studio are documented here.
 - Added optional brief reminders for pending notifications, with dismissal/unlock cleanup and
   existing quiet/battery guards. Device sleep may delay reminders.
 - Added optional day-specific quiet hours while retaining the existing daily schedule.
-- Added optional DND activation signals, plus incoming-call indication for
+- Added optional charging indicators and DND activation signals, plus incoming-call indication for
   apps that supply Android's explicit incoming-call notification marker.
 - Made delayed notification tests report known blockers before their countdown, including DND.
 - Clarified that camera/microphone activity does not identify video recording. The one-minute
-  activity limit remains unchanged. See [the complete feedback audit](docs/FEEDBACK-2026-09.md).
+  activity limit remains unchanged. See [the complete feedback audit](https://github.com/DhananjayBhosale/hilight-studio/blob/d68bdb8/docs/FEEDBACK-2026-09.md).
 
 ## [1.0.11-experimental] - 2026-09-02
 
@@ -61,6 +136,7 @@ All notable changes to HiLight Studio are documented here.
   by quiet hours, Battery Saver, low battery, or the applicable face-down guard.
 - Split the former **When to stay dark** settings into **When HiLight can glow** and **When HiLight
   should pause**, with each live suppression reason shown beside the section that controls it.
+- Added a compact Dhananjay Tech attribution link at the top of Settings.
 
 ## [1.0.10-experimental] - 2026-08-29
 
