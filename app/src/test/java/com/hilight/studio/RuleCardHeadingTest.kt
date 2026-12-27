@@ -4,7 +4,9 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.hilight.studio.Fixtures.set
 import org.junit.Assert.assertEquals
@@ -24,7 +26,9 @@ class RuleCardHeadingTest {
     @Test
     fun `app and chat headings and ring previews stay accessible when a rule is switched off`() {
         val store = Fixtures.freshStore()
-        store.set("_rules", Fixtures.rules())
+        val rules = Fixtures.rules()
+        store.set("_rules", rules)
+        store.set("_lastMatch", mapOf(rules.last().id to 1L))
         compose.mainClock.autoAdvance = false    // the LED previews animate forever
         compose.setContent {
             HiLightTheme(dynamicColor = false) {
@@ -35,6 +39,10 @@ class RuleCardHeadingTest {
         val chat = compose.onNode(hasText("Family") and isHeading(), useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
         compose.onNode(hasText("Gmail") and isHeading(), useUnmergedTree = true).assertExists()
+
+        val status = compose.onNodeWithText("Last matched over a week ago").getUnclippedBoundsInRoot()
+        val delete = compose.onAllNodesWithContentDescription("Delete")[rules.lastIndex].getUnclippedBoundsInRoot()
+        assertTrue(status.left >= delete.right && status.top < delete.bottom && status.bottom > delete.top)
 
         val ring = compose.onNodeWithContentDescription("Preview of Heartbeat across eight LEDs")
             .getUnclippedBoundsInRoot()

@@ -14,7 +14,6 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,7 +33,7 @@ import androidx.compose.ui.unit.dp
 /** The microphone and camera rules: a header card, then one lazy item for each rule. */
 fun LazyListScope.privacyRules(
     rules: List<PrivacyRule>,
-    /** Whether this rule's own test is playing, so its button says Stop. */
+    /** Whether this rule's test is playing, so its action changes to Stop. */
     isTesting: (PrivacyRule) -> Boolean,
     onAdd: () -> Unit,
     onToggle: (PrivacyRule) -> Unit,
@@ -78,7 +77,7 @@ private fun PrivacyRuleCard(
     onDelete: () -> Unit,
     modifier: Modifier,
 ) {
-    PixelCard(modifier) {
+    RuleSurface(rule.enabled, modifier) {
         val activity = stringResource(
             if (rule.activity == PrivacyActivity.MICROPHONE) R.string.privacy_microphone_active
             else R.string.privacy_camera_active,
@@ -103,15 +102,7 @@ private fun PrivacyRuleCard(
                 )
             )
         }
-        ButtonGroup { buttonModifier ->
-            FilledTonalButton(onClick = onEdit, modifier = buttonModifier) {
-                ButtonLabel(stringResource(R.string.common_edit))
-            }
-            TestButton(testing, onTest, buttonModifier)
-            TextButton(onClick = onDelete, modifier = buttonModifier) {
-                ButtonLabel(stringResource(R.string.common_delete))
-            }
-        }
+        RuleActions(testing, onEdit, onTest, onDelete)
     }
 }
 

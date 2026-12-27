@@ -1,49 +1,35 @@
 package com.hilight.studio
 
-import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.test.core.app.ApplicationProvider
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 
-/**
- * A microphone or camera rule card's Edit, Test and Delete buttons stay readable at the largest font
- * scale on a 360 dp phone, as the app rule cards' already do. They were ellipsized to "E…", "T…" and
- * "Del…", which says nothing about what the buttons do.
- */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [37], qualifiers = "w411dp-h914dp-xxhdpi")
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PrivacyCardButtonsTest {
     @get:Rule val compose = createComposeRule()
 
-    private val context get() = ApplicationProvider.getApplicationContext<Context>()
-
-    private fun layoutOf(text: String): TextLayoutResult {
-        val results = mutableListOf<TextLayoutResult>()
-        compose.onNodeWithText(text).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(results)
-        return results.first()
-    }
-
     @Test
-    fun `edit test and delete are not cut short at the largest font scale`() {
+    fun `rule actions stay separate and Test switches to Stop at double font size`() {
+        val playing = mutableStateOf(false)
+        val events = mutableListOf<String>()
         compose.mainClock.autoAdvance = false
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
@@ -53,7 +39,15 @@ class PrivacyCardButtonsTest {
                         LazyColumn {
                             privacyRules(
                                 rules = listOf(PrivacyRule.default(PrivacyActivity.CAMERA, "com.example.camera", "Instagram")),
-                                isTesting = { false }, onAdd = {}, onToggle = {}, onEdit = {}, onTest = {}, onDelete = {},
+                                isTesting = { playing.value },
+                                onAdd = {},
+                                onToggle = {},
+                                onEdit = { events += "edit" },
+                                onTest = {
+                                    playing.value = !playing.value
+                                    events += if (playing.value) "play" else "stop"
+                                },
+                                onDelete = { events += "delete" },
                             )
                         }
                     }
@@ -61,8 +55,18 @@ class PrivacyCardButtonsTest {
             }
         }
         compose.mainClock.advanceTimeBy(500)
-        for (label in listOf(R.string.common_edit, R.string.common_test, R.string.common_delete).map(context::getString)) {
-            assertFalse("\"$label\" is ellipsized", layoutOf(label).isLineEllipsized(0))
-        }
+        val edit = compose.onNodeWithContentDescription("Edit")
+        val test = compose.onNodeWithContentDescription("Test")
+        val delete = compose.onNodeWithContentDescription("Delete")
+        val bounds = listOf(edit, test, delete).map { it.getUnclippedBoundsInRoot() }
+        assertTrue(bounds.zipWithNext().all { (a, b) -> a.top == b.top && a.right <= b.left })
+        edit.performClick()
+        test.performClick()
+        compose.mainClock.advanceTimeBy(100)
+        compose.onNodeWithContentDescription("Stop").performClick()
+        compose.mainClock.advanceTimeBy(100)
+        test.assertExists()
+        delete.performClick()
+        assertEquals(listOf("edit", "play", "stop", "delete"), events)
     }
 }

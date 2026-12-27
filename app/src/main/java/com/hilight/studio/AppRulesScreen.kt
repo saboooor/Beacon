@@ -6,15 +6,14 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,16 +29,21 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -61,7 +65,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -72,6 +75,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -715,11 +719,73 @@ private fun offersConversations(store: Store, app: InstalledApp): Boolean =
         (store.conversationsFor(app.pkg).isNotEmpty() || MessagingApps.looksLikeMessaging(app.pkg))
 
 @Composable
+internal fun RuleSurface(enabled: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val background = if (enabled) colors.primaryContainer.copy(alpha = 0.45f) else colors.surfaceContainerHigh
+    Column(
+        modifier.fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .background(background, MaterialTheme.shapes.small)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        content()
+    }
+}
+
+@Composable
+internal fun RuleActions(
+    testing: Boolean,
+    onEdit: () -> Unit,
+    onTest: () -> Unit,
+    onDelete: () -> Unit,
+    matchStatus: String? = null,
+) {
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        itemVerticalAlignment = Alignment.CenterVertically,
+        maxItemsInEachRow = if (largeFont()) 1 else 2,
+    ) {
+        Row {
+            IconButton(onClick = onEdit) {
+                Icon(Icons.Outlined.Edit, stringResource(R.string.common_edit), Modifier.size(20.dp))
+            }
+            if (testing) {
+                FilledTonalIconButton(onClick = onTest, modifier = Modifier.testTimeLeft(true)) {
+                    Icon(Icons.Rounded.Stop, stringResource(R.string.common_stop))
+                }
+            } else {
+                IconButton(onClick = onTest) {
+                    Icon(
+                        Icons.Rounded.PlayArrow,
+                        stringResource(R.string.common_test),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Outlined.Delete, stringResource(R.string.common_delete), Modifier.size(20.dp))
+            }
+        }
+        if (matchStatus != null) {
+            Text(
+                matchStatus,
+                modifier = Modifier.weight(1f).padding(start = 6.dp, end = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.End,
+            )
+        }
+    }
+}
+
+@Composable
 internal fun RuleCardHeader(
     look: Ambient,
     enabled: Boolean,
     switchName: String,
     onCheckedChange: (Boolean) -> Unit,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val largeText = largeFont()
@@ -730,11 +796,23 @@ internal fun RuleCardHeader(
     ) {
         RuleDiscPreview(look, active = enabled, modifier = Modifier.size(if (largeText) 52.dp else 68.dp))
         Column(Modifier.weight(1f)) { content() }
-        Switch(
-            checked = enabled,
-            onCheckedChange = onCheckedChange,
-            modifier = Modifier.semantics { contentDescription = switchName },
-        )
+        Column(horizontalAlignment = Alignment.End) {
+            Switch(
+                checked = enabled,
+                onCheckedChange = onCheckedChange,
+                modifier = Modifier.semantics { contentDescription = switchName },
+            )
+            if (onMoveUp != null || onMoveDown != null) {
+                FlowRow(maxItemsInEachRow = if (largeText) 1 else 2) {
+                    IconButton(onClick = { onMoveUp?.invoke() }, enabled = onMoveUp != null) {
+                        Icon(Icons.Rounded.KeyboardArrowUp, stringResource(R.string.rules_move_up))
+                    }
+                    IconButton(onClick = { onMoveDown?.invoke() }, enabled = onMoveDown != null) {
+                        Icon(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.rules_move_down))
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -764,7 +842,7 @@ private fun RuleCard(
     rule: AppRule,
     chat: ConversationRef?,
     lastMatchedMs: Long?,
-    /** Whether this rule's own test is playing, so its button says Stop. */
+    /** Whether this rule's test is playing, so its action changes to Stop. */
     testing: Boolean,
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
@@ -783,11 +861,9 @@ private fun RuleCard(
         value = if (rule.useAppColor && !rule.isCatchAll) AppColor.colorFor(context, rule.pkg) else null
     }
     val shownColor = if (rule.useAppColor) iconColor ?: rule.color else rule.color
-    // A per-chat rule is inset and a shade darker than the cards around it, so it reads as hanging
-    // off the app above rather than as another app of its own.
-    PixelCard(
+    RuleSurface(
+        enabled = rule.enabled,
         modifier = if (perChat) modifier.padding(start = 14.dp) else modifier,
-        tone = if (perChat) 0 else 1,
     ) {
         val appName = ruleLabel(rule)
         RuleCardHeader(
@@ -801,6 +877,8 @@ private fun RuleCard(
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 onToggle(it)
             },
+            onMoveUp = if (onMove != null && canMoveUp) ({ onMove(-1) }) else null,
+            onMoveDown = if (onMove != null && canMoveDown) ({ onMove(1) }) else null,
         ) {
             RuleAppLabel(rule.pkg, appName, caption = perChat)
             if (perChat) {
@@ -855,66 +933,15 @@ private fun RuleCard(
                 Caption(conditions.map { stringResource(it) }.joinToString(" · "))
             }
             if (rule.keyword.isNotBlank()) Caption(stringResource(R.string.rules_keyword_summary, rule.keyword))
-            if (rule.trigger == Trigger.NOTIFICATION) {
-                // "Matched", not "fired": the match is recorded even when a guard — quiet
-                // hours, the battery floor, the master switch — swallowed the flash, and
-                // "your rule matched but quiet hours ate it" is the more useful answer.
-                Caption(
-                    if (lastMatchedMs != null) {
-                        stringResource(
-                            R.string.rules_last_matched, relativeAgo(lastMatchedMs),
-                        )
-                    } else {
-                        stringResource(R.string.rules_not_matched_yet)
-                    }
-                )
-            }
         }
-        if (onMove == null) {
-            ButtonGroup { buttonModifier ->
-                FilledTonalButton(onClick = onEdit, modifier = buttonModifier) {
-                    ButtonLabel(stringResource(R.string.common_edit))
-                }
-                TestButton(testing, onTest, buttonModifier)
-                TextButton(onClick = onDelete, modifier = buttonModifier) {
-                    ButtonLabel(stringResource(R.string.common_delete))
-                }
-            }
-        } else {
-            // Five buttons share a phone's width only with narrow padding; where the font is too
-            // large even for that, the arrows take the next line.
-            FlowRow(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                val tight = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FilledTonalButton(onClick = onEdit, contentPadding = tight) {
-                        ButtonLabel(stringResource(R.string.common_edit))
-                    }
-                    TestButton(testing, onTest, contentPadding = tight)
-                    TextButton(onClick = onDelete, contentPadding = tight) {
-                        ButtonLabel(stringResource(R.string.common_delete))
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    MoveButton(Icons.Rounded.ArrowUpward, R.string.rules_move_up, canMoveUp) { onMove(-1) }
-                    MoveButton(Icons.Rounded.ArrowDownward, R.string.rules_move_down, canMoveDown) { onMove(1) }
-                }
-            }
+        // A match is recorded even if a guard such as quiet hours suppressed the light.
+        val matchStatus = when {
+            rule.trigger != Trigger.NOTIFICATION -> null
+            lastMatchedMs == null -> stringResource(R.string.rules_not_matched_yet)
+            else -> stringResource(R.string.rules_last_matched, relativeAgo(lastMatchedMs))
         }
+        RuleActions(testing, onEdit, onTest, onDelete, matchStatus)
     }
-}
-
-@Composable
-private fun MoveButton(icon: ImageVector, @StringRes nameRes: Int, enabled: Boolean, onClick: () -> Unit) {
-    FilledTonalIconButton(
-        onClick = onClick,
-        enabled = enabled,
-        // 40 dp wide in the row instead of 48; the touch area still reaches 48 dp.
-        modifier = Modifier.size(width = 40.dp, height = 48.dp),
-    ) { Icon(icon, contentDescription = stringResource(nameRes)) }
 }
 
 @Composable
