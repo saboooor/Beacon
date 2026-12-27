@@ -1,32 +1,41 @@
 package com.hilight.studio
 
-import com.hilight.core.StopRequest
+import android.app.Notification
+import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.StatusBarManager
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.Icon as TileIcon
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
+import android.text.format.DateFormat
+import android.util.Log
 import android.widget.Toast
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,18 +46,34 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import com.hilight.core.StopRequest
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.system.exitProcess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -155,13 +180,11 @@ fun SetupScreen(store: Store) {
     val manualCleanupPending by store.manualLedCleanupPending.collectAsStateWithLifecycle()
     val manualCleanupInProgress = manualCleanupPending ||
         (status.blackClearPending && status.blackClearCycleSource == "manual")
-    val transport by store.transport.collectAsStateWithLifecycle()
-    val active by store.activeTransport.collectAsStateWithLifecycle()
-    val shizukuState by store.shizuku.state.collectAsStateWithLifecycle()
     val notifyShizukuLoss by store.shizukuRecovery.enabled.collectAsStateWithLifecycle()
-    val rootState by store.root.state.collectAsStateWithLifecycle()
     val priority by store.priority.collectAsStateWithLifecycle()
     val dynamicColor by store.dynamicColor.collectAsStateWithLifecycle()
+    val safetyGuardsDisabled by store.safetyGuardsDisabled.collectAsStateWithLifecycle()
+    var confirmingSafetyLimits by rememberSaveable { mutableStateOf(false) }
     val timeoutMs by store.ambientTimeoutMs.collectAsStateWithLifecycle()
     val quietEnabled by store.quietEnabled.collectAsStateWithLifecycle()
     val quietStart by store.quietStart.collectAsStateWithLifecycle()
@@ -180,7 +203,6 @@ fun SetupScreen(store: Store) {
     val faceDownNoticeAccepted by store.faceDownNoticeAccepted.collectAsStateWithLifecycle()
     val faceDownState by store.faceDownState.collectAsStateWithLifecycle()
     val faceDownSensorAvailable = remember(ctx) { ForegroundWatcher.hasFaceDownSensor(ctx) }
-    val safetyGuardsDisabled by store.safetyGuardsDisabled.collectAsStateWithLifecycle()
     val glowSuppression = suppression?.takeIf {
         it.settingsSection() == SettingsSuppressionSection.GLOW
     }
@@ -188,11 +210,66 @@ fun SetupScreen(store: Store) {
         it.settingsSection() == SettingsSuppressionSection.PAUSE
     }
 
+    var notifAccess by remember { mutableStateOf(hasNotificationAccess(ctx)) }
+    var notificationsOn by remember { mutableStateOf(notificationsAllowed(ctx)) }
+    var is24Hour by remember { mutableStateOf(DateFormat.is24HourFormat(ctx)) }
+    var usageAccess by remember { mutableStateOf(ForegroundWatcher.hasUsageAccess(ctx)) }
+    var inspecting by remember { mutableStateOf(false) }
+    var forgetting by remember { mutableStateOf(false) }
     var checkingForUpdates by remember { mutableStateOf(false) }
     var updateResult by remember { mutableStateOf<UpdateCheckResult?>(null) }
+    var selfTestCountdown by remember { mutableIntStateOf(0) }
+    var selfTestWarning by remember { mutableStateOf<String?>(null) }
     var confirmingFaceDown by remember { mutableStateOf(false) }
-    var confirmingSafetyLimits by remember { mutableStateOf(false) }
     val updateScope = rememberCoroutineScope()
+    val conversations by store.conversations.collectAsStateWithLifecycle()
+
+    val askForNotifications = rememberNotificationRequest()
+    val requestNotificationAccess = rememberNotificationAccessRequest()
+    val warnAboutTest: (String?) -> Unit = { warning ->
+        selfTestWarning = warning
+        if (warning != null) Toast.makeText(ctx.applicationContext, warning, Toast.LENGTH_LONG).show()
+    }
+    val testWarning: (Boolean) -> String? = { scheduling ->
+        val reason = store.notificationTestSuppressionReason(scheduling)
+        when {
+            !store.enabled.value -> resources.getString(R.string.setup_test_blocked_hilight_off)
+            !hasNotificationAccess(ctx) -> resources.getString(R.string.setup_test_needs_listener)
+            store.ruleForMessage(selfTestMessage(ctx)) == null ->
+                resources.getString(R.string.setup_test_needs_rule)
+            store.respectDnd.value && store.deviceSignals.shouldSuppressForDnd ->
+                resources.getString(R.string.setup_test_blocked_dnd)
+            reason != null -> resources.getString(
+                R.string.test_blocked_by_guard, resources.getString(reason.shortRes),
+            )
+            else -> null
+        }
+    }
+    // Runs [post], or says why it can't. Android's own prompt comes last, once nothing else stops
+    // the test.
+    val whenTestCanPost: (Boolean, () -> Unit) -> Unit = { scheduling, post ->
+        val warning = testWarning(scheduling)
+        if (warning != null) {
+            warnAboutTest(warning)
+        } else {
+            askForNotifications {
+                val blocked = !notificationsAllowed(ctx) ||
+                    selfTestChannel(ctx)?.importance == NotificationManager.IMPORTANCE_NONE
+                warnAboutTest(if (blocked) resources.getString(R.string.setup_test_needs_notifications) else null)
+                if (!blocked) post()
+            }
+        }
+    }
+    val postSelfTest: () -> Unit = {
+        whenTestCanPost(false) {
+            try {
+                postSelfTestNotification(ctx.applicationContext)
+            } catch (_: SecurityException) {
+                // Permission can change between the last check and the system notification call.
+                warnAboutTest(resources.getString(R.string.setup_test_needs_notifications))
+            }
+        }
+    }
 
     val checkForUpdates: () -> Unit = {
         checkingForUpdates = true
@@ -204,15 +281,122 @@ fun SetupScreen(store: Store) {
         }
     }
 
-    LaunchedEffect(Unit) {
-        while (true) {
-            store.shizuku.refresh()
-            delay(1500)
+    // Only while the screen is started: a plain LaunchedEffect kept polling in the background.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                notifAccess = hasNotificationAccess(ctx)
+                notificationsOn = notificationsAllowed(ctx)
+                is24Hour = DateFormat.is24HourFormat(ctx)
+                usageAccess = ForegroundWatcher.hasUsageAccess(ctx)
+                store.shizuku.refresh()
+                delay(1500)
+            }
         }
     }
 
-    if (!safetyGuardsDisabled) {
-        PixelCard(tone = 2) {
+    val rendererConnected = store.isRendererConnectedForUi(status)
+    val connectionNeedsAttention = !rendererConnected || !notifAccess
+    val lightingPause = glowSuppression ?: pauseSuppression
+
+    SettingsCategory(
+        key = "connection",
+        title = stringResource(R.string.setup_category_connection),
+        icon = Icons.Rounded.Link,
+        initiallyExpanded = connectionNeedsAttention,
+        trailing = {
+            LivePill(
+                stringResource(
+                    if (connectionNeedsAttention) R.string.setup_category_needs_attention
+                    else R.string.setup_category_connected
+                ),
+                ok = !connectionNeedsAttention,
+            )
+        },
+    ) {
+        ConnectionCards(store, rendererConnected)
+
+        PixelCard {
+            ToggleRow(
+                stringResource(R.string.shizuku_recovery_setting), notifyShizukuLoss,
+                // On, but Android would drop the notice: say so, and lead to where that is allowed.
+                trailing = if (!notifyShizukuLoss || notificationsOn) null else ({
+                    LivePill(
+                        stringResource(R.string.setup_state_needed),
+                        ok = false,
+                        onClick = { openAppNotificationSettings(ctx) },
+                    )
+                }),
+                onChange = store::setNotifyShizukuLoss,
+            )
+        }
+
+        PixelCard {
+            SectionTitle(
+                stringResource(R.string.setup_notif_title),
+                trailing = {
+                    LivePill(
+                        stringResource(
+                            if (notifAccess) R.string.setup_state_granted else R.string.setup_state_needed
+                        ),
+                        notifAccess,
+                    )
+                },
+            )
+            Caption(stringResource(R.string.setup_notif_body))
+            FilledTonalButton(
+                onClick = requestNotificationAccess,
+            ) { ButtonLabel(stringResource(R.string.setup_open_notif_access), maxLines = 2) }
+            Caption(stringResource(R.string.setup_inspector_body))
+            TextButton(onClick = { inspecting = true }) {
+                ButtonLabel(stringResource(R.string.setup_inspector_button), maxLines = 2)
+            }
+            // The chat picker's convenience comes from a list of real contact names held on the device,
+            // so there has to be a way to be rid of it without uninstalling. Rules keep their own copy of
+            // the name they match on, so clearing this list leaves working rules working.
+            Caption(
+                if (conversations.isEmpty()) {
+                    stringResource(R.string.setup_chats_none)
+                } else {
+                    pluralStringResource(
+                        R.plurals.setup_chats_remembered, conversations.size, conversations.size,
+                    )
+                }
+            )
+            if (conversations.isNotEmpty()) {
+                TextButton(onClick = { forgetting = true }) {
+                    ButtonLabel(stringResource(R.string.setup_forget_chats_button), maxLines = 2)
+                }
+            }
+        }
+
+        PixelCard {
+            SectionTitle(
+                stringResource(R.string.setup_usage_title),
+                trailing = {
+                    LivePill(
+                        stringResource(
+                            if (usageAccess) R.string.setup_state_granted else R.string.setup_state_optional
+                        ),
+                        usageAccess,
+                    )
+                },
+            )
+            Caption(stringResource(R.string.setup_usage_body))
+            FilledTonalButton(onClick = { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }) {
+                ButtonLabel(stringResource(R.string.setup_open_usage_access), maxLines = 2)
+            }
+        }
+    }
+
+    SettingsCategory(
+        key = "lighting",
+        title = stringResource(R.string.setup_category_lighting),
+        icon = Icons.Rounded.Schedule,
+        trailing = { lightingPause?.let { LivePill(stringResource(it.shortRes), ok = false) } },
+    ) {
+        if (!safetyGuardsDisabled) PixelCard(tone = 2) {
             SectionTitle(
                 stringResource(R.string.setup_auto_off_title),
                 trailing = { Caption(formatDuration(timeoutMs)) },
@@ -233,142 +417,350 @@ fun SetupScreen(store: Store) {
                 onChange = { store.setAmbientTimeoutMs(it) },
             )
         }
-    }
 
-    PixelCard {
-        SectionTitle(
-            stringResource(R.string.setup_glow_conditions_title),
-            trailing = {
-                glowSuppression?.let { LivePill(stringResource(it.shortRes), ok = false) }
-            },
-        )
-        ToggleRow(stringResource(R.string.setup_screen_off_only), screenOffOnly) {
-            store.setScreenOffOnly(it)
+        PixelCard {
+            SectionTitle(
+                stringResource(R.string.setup_glow_conditions_title),
+                trailing = {
+                    glowSuppression?.let { LivePill(stringResource(it.shortRes), ok = false) }
+                },
+            )
+            ToggleRow(stringResource(R.string.setup_screen_off_only), screenOffOnly) {
+                store.setScreenOffOnly(it)
+            }
+            Unfold(
+                open = faceDownOnly,
+                control = {
+                    ToggleRow(
+                        label = stringResource(R.string.setup_face_down_only),
+                        checked = faceDownOnly,
+                        // A restored setting still has to be switchable off on hardware without this sensor.
+                        enabled = faceDownSensorAvailable || faceDownOnly,
+                    ) { wanted ->
+                        when {
+                            !wanted -> store.setFaceDownOnly(false)
+                            faceDownNoticeAccepted -> store.setFaceDownOnly(true)
+                            else -> confirmingFaceDown = true
+                        }
+                    }
+                },
+            ) {
+                Caption(stringResource(R.string.face_down_caution))
+                if (faceDownSensorAvailable) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Caption(
+                            stringResource(R.string.face_down_status_label),
+                            Modifier.weight(1f).padding(end = 8.dp),
+                        )
+                        LivePill(
+                            text = stringResource(
+                                when (faceDownState) {
+                                    FaceDownState.INACTIVE -> R.string.face_down_state_inactive
+                                    FaceDownState.STARTING -> R.string.face_down_state_starting
+                                    FaceDownState.CHECKING -> R.string.face_down_state_checking
+                                    FaceDownState.FACE_DOWN -> R.string.face_down_state_face_down
+                                    FaceDownState.NOT_FACE_DOWN -> R.string.face_down_state_not_face_down
+                                    FaceDownState.UNAVAILABLE -> R.string.face_down_state_unavailable
+                                    FaceDownState.STALE -> R.string.face_down_state_stale
+                                    FaceDownState.START_FAILED -> R.string.face_down_state_start_failed
+                                }
+                            ),
+                            ok = faceDownState == FaceDownState.FACE_DOWN,
+                        )
+                    }
+                }
+            }
+            if (!faceDownSensorAvailable) Caption(stringResource(R.string.face_down_no_sensor))
         }
-        ToggleRow(
-            label = stringResource(R.string.setup_face_down_only),
-            checked = faceDownOnly,
-            // A restored setting still has to be switchable off on hardware without this sensor.
-            enabled = faceDownSensorAvailable || faceDownOnly,
-        ) { wanted ->
-            when {
-                !wanted -> store.setFaceDownOnly(false)
-                faceDownNoticeAccepted -> store.setFaceDownOnly(true)
-                else -> confirmingFaceDown = true
+
+        PixelCard {
+            SectionTitle(
+                stringResource(R.string.setup_pause_conditions_title),
+                trailing = {
+                    pauseSuppression?.let { LivePill(stringResource(it.shortRes), ok = false) }
+                },
+            )
+            Unfold(
+                open = quietEnabled,
+                control = {
+                    ToggleRow(stringResource(R.string.suppression_quiet_hours), quietEnabled) {
+                        store.setQuietHours(it)
+                    }
+                },
+            ) {
+                ToggleRow(stringResource(R.string.setup_quiet_by_day), quietByDay, onChange = store::setQuietByDay)
+                Swap(quietByDay, clip = true) { byDay ->
+                    if (byDay) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Caption(stringResource(R.string.setup_quiet_by_day_note))
+                        val dayNames = java.text.DateFormatSymbols.getInstance().weekdays
+                        quietDays.forEachIndexed { day, window ->
+                            val calendarDay = (day + 1) % 7 + 1
+                            Unfold(
+                                open = window.enabled,
+                                control = {
+                                    ToggleRow(dayNames[calendarDay], window.enabled) {
+                                        store.setQuietDay(day, window.copy(enabled = it))
+                                    }
+                                },
+                            ) {
+                                QuietTimes(
+                                    window.startMin, window.endMin, is24Hour,
+                                    onStart = { store.setQuietDay(day, window.copy(startMin = it)) },
+                                    onEnd = { store.setQuietDay(day, window.copy(endMin = it)) },
+                                )
+                            }
+                        }
+                    } else {
+                        QuietTimes(
+                            quietStart, quietEnd, is24Hour,
+                            onStart = { store.setQuietHours(true, startMin = it) },
+                            onEnd = { store.setQuietHours(true, endMin = it) },
+                        )
+                    }
+                }
+                Unfold(
+                    open = quietDim,
+                    control = {
+                        ToggleRow(stringResource(R.string.setup_quiet_dim), quietDim) { store.setQuietDim(it) }
+                    },
+                ) {
+                    PixelSlider(
+                        stringResource(R.string.setup_dim_to),
+                        quietDimPct.toFloat(),
+                        Limits.DIM_MIN_PCT.toFloat()..Limits.DIM_MAX_PCT.toFloat(),
+                        { store.setQuietDim(true, it.toInt()) },
+                    ) { stringResource(R.string.setup_percent, it.toInt()) }
+                }
+            }
+            ToggleRow(stringResource(R.string.setup_respect_dnd), respectDnd) { store.setRespectDnd(it) }
+            ToggleRow(stringResource(R.string.setup_pause_saver), saverGuard) { store.setSaverGuard(it) }
+            Unfold(
+                open = batteryGuard,
+                control = {
+                    ToggleRow(stringResource(R.string.setup_pause_low_battery), batteryGuard) {
+                        store.setBatteryGuard(it)
+                    }
+                },
+            ) {
+                PixelSlider(
+                    stringResource(R.string.setup_pause_below),
+                    batteryMinPct.toFloat(),
+                    Limits.BATTERY_MIN_PCT.toFloat()..Limits.BATTERY_MAX_PCT.toFloat(),
+                    { store.setBatteryGuard(true, it.toInt()) },
+                ) { stringResource(R.string.setup_percent, it.toInt()) }
+                Caption(stringResource(R.string.setup_battery_note))
             }
         }
-        Caption(stringResource(R.string.face_down_caution))
-        if (!faceDownSensorAvailable) {
-            Caption(stringResource(R.string.face_down_no_sensor))
-        } else if (faceDownOnly) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Caption(stringResource(R.string.face_down_status_label))
-                LivePill(
-                    text = stringResource(
-                        when (faceDownState) {
-                            FaceDownState.INACTIVE -> R.string.face_down_state_inactive
-                            FaceDownState.STARTING -> R.string.face_down_state_starting
-                            FaceDownState.CHECKING -> R.string.face_down_state_checking
-                            FaceDownState.FACE_DOWN -> R.string.face_down_state_face_down
-                            FaceDownState.NOT_FACE_DOWN -> R.string.face_down_state_not_face_down
-                            FaceDownState.UNAVAILABLE -> R.string.face_down_state_unavailable
-                            FaceDownState.STALE -> R.string.face_down_state_stale
-                            FaceDownState.START_FAILED -> R.string.face_down_state_start_failed
+
+        PixelCard(tone = 2) {
+            SectionTitle(stringResource(R.string.setup_safety_limits_title))
+            ToggleRow(
+                stringResource(R.string.setup_safety_limits_toggle),
+                safetyGuardsDisabled,
+            ) { wanted ->
+                if (wanted) {
+                    confirmingSafetyLimits = true
+                } else {
+                    store.setSafetyGuardsDisabled(false)
+                }
+            }
+            Caption(stringResource(R.string.setup_safety_limits_caption))
+        }
+    }
+
+    SettingsCategory(
+        key = "troubleshooting",
+        title = stringResource(R.string.setup_category_troubleshooting),
+        icon = Icons.Rounded.BugReport,
+    ) {
+        PixelCard {
+            SectionTitle(stringResource(R.string.setup_test_title))
+            selfTestWarning?.let { Caption(it) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FilledTonalButton(
+                    onClick = postSelfTest,
+                    enabled = selfTestCountdown == 0,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    ButtonLabel(stringResource(R.string.setup_test_button))
+                }
+                TextButton(
+                    onClick = {
+                        // State changes synchronously, so a second queued tap cannot launch another job
+                        // before Compose has redrawn the disabled button.
+                        if (selfTestCountdown != 0) return@TextButton
+                        whenTestCanPost(true) {
+                            selfTestCountdown = 5
+                            updateScope.launch {
+                                try {
+                                    for (remaining in 5 downTo 1) {
+                                        selfTestCountdown = remaining
+                                        delay(1_000)
+                                    }
+                                    postSelfTest()
+                                } finally {
+                                    selfTestCountdown = 0
+                                }
+                            }
                         }
-                    ),
-                    ok = faceDownState == FaceDownState.FACE_DOWN,
+                    },
+                    enabled = selfTestCountdown == 0,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    ButtonLabel(
+                        if (selfTestCountdown > 0) {
+                            stringResource(R.string.setup_test_countdown, selfTestCountdown)
+                        } else {
+                            stringResource(R.string.setup_test_delay_button)
+                        }
+                    )
+                }
+            }
+        }
+
+        PixelCard(tone = 2) {
+            SectionTitle(stringResource(R.string.setup_led_diagnostics_title))
+            Caption(stringResource(R.string.setup_led_diagnostics_body))
+            FilledTonalButton(
+                onClick = {
+                    updateScope.launch {
+                        val lifecycle = store.lifecycleDiagnostics()
+                        val root = store.root.diagnostics()
+                        val gates = store.gateDiagnostics(hasNotificationAccess(ctx))
+                        val shizuku = withContext(Dispatchers.IO) { store.shizuku.diagnostics() }
+                        // The status read writes Store and Shizuku caches that main owns, so it
+                        // runs here on main; only the slow binder wait goes to IO first (N-14).
+                        withContext(Dispatchers.IO) { store.prefetchStatus() }
+                        val snapshot = store.freshRendererStatusSnapshot()
+                        val payload = withContext(Dispatchers.IO) {
+                            RendererDiagnostics.format(
+                                status = snapshot.status,
+                                selectedTransport = snapshot.selectedTransport,
+                                activeTransport = snapshot.activeTransport,
+                                appVersionName = BuildConfig.VERSION_NAME,
+                                appVersionCode = BuildConfig.VERSION_CODE.toLong(),
+                                deviceModel = Build.MODEL,
+                                buildId = Build.ID,
+                                sdkInt = Build.VERSION.SDK_INT,
+                                capturedAtEpochMs = snapshot.capturedAtEpochMs,
+                                root = root,
+                                lifecycle = lifecycle,
+                                shizuku = shizuku,
+                                gates = gates,
+                            )
+                        }
+                        copy(ctx, payload, R.string.setup_led_diagnostics_copied)
+                    }
+                },
+            ) {
+                ButtonLabel(stringResource(R.string.setup_led_diagnostics_copy), maxLines = 2)
+            }
+            Caption(stringResource(R.string.setup_led_cleanup_retry_body))
+            if (!status.alive || status.rendererStale) {
+                Caption(stringResource(R.string.setup_led_cleanup_renderer_unavailable))
+            }
+            FilledTonalButton(
+                onClick = { store.retryLedCleanup() },
+                enabled = store.isLedCleanupRetryEnabled(
+                    masterEnabled = masterEnabled,
+                    status = status,
+                    requestPending = manualCleanupPending,
+                ),
+            ) {
+                ButtonLabel(
+                    stringResource(
+                        if (manualCleanupInProgress) R.string.setup_led_cleanup_retry_pending
+                        else R.string.setup_led_cleanup_retry,
+                    )
                 )
             }
         }
     }
 
-    PixelCard {
-        SectionTitle(
-            stringResource(R.string.setup_pause_conditions_title),
-            trailing = {
-                pauseSuppression?.let { LivePill(stringResource(it.shortRes), ok = false) }
-            },
-        )
-        ToggleRow(stringResource(R.string.suppression_quiet_hours), quietEnabled) {
-            store.setQuietHours(it)
-        }
-        if (quietEnabled) {
-            ToggleRow(stringResource(R.string.setup_quiet_by_day), quietByDay, onChange = store::setQuietByDay)
-            if (quietByDay) {
-                Caption(stringResource(R.string.setup_quiet_by_day_note))
-                val dayNames = java.text.DateFormatSymbols.getInstance().weekdays
-                quietDays.forEachIndexed { day, window ->
-                    val calendarDay = (day + 1) % 7 + 1
-                    ToggleRow(dayNames[calendarDay], window.enabled) {
-                        store.setQuietDay(day, window.copy(enabled = it))
-                    }
-                    if (window.enabled) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            FilledTonalButton(
-                                onClick = { pickTime(ctx, window.startMin) { store.setQuietDay(day, window.copy(startMin = it)) } },
-                                modifier = Modifier.weight(1f),
-                            ) { ButtonLabel(stringResource(R.string.setup_quiet_from, clock(window.startMin))) }
-                            FilledTonalButton(
-                                onClick = { pickTime(ctx, window.endMin) { store.setQuietDay(day, window.copy(endMin = it)) } },
-                                modifier = Modifier.weight(1f),
-                            ) { ButtonLabel(stringResource(R.string.setup_quiet_until, clock(window.endMin))) }
-                        }
-                    }
-                }
-            } else {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FilledTonalButton(
-                        onClick = { pickTime(ctx, quietStart) { store.setQuietHours(true, startMin = it) } },
-                        modifier = Modifier.weight(1f),
-                    ) { ButtonLabel(stringResource(R.string.setup_quiet_from, clock(quietStart))) }
-                    FilledTonalButton(
-                        onClick = { pickTime(ctx, quietEnd) { store.setQuietHours(true, endMin = it) } },
-                        modifier = Modifier.weight(1f),
-                    ) { ButtonLabel(stringResource(R.string.setup_quiet_until, clock(quietEnd))) }
-                }
-            }
-            ToggleRow(stringResource(R.string.setup_quiet_dim), quietDim) { store.setQuietDim(it) }
-            if (quietDim) {
-                PixelSlider(
-                    stringResource(R.string.setup_dim_to),
-                    quietDimPct.toFloat(),
-                    2f..40f,
-                    { store.setQuietDim(true, it.toInt()) },
-                ) { stringResource(R.string.setup_percent, it.toInt()) }
+    SettingsCategory(
+        key = "app",
+        title = stringResource(R.string.setup_category_app),
+        icon = Icons.Rounded.Settings,
+    ) {
+        PixelCard {
+            SectionTitle(stringResource(R.string.setup_appearance_title))
+            ToggleRow(stringResource(R.string.setup_wallpaper_colours), dynamicColor) {
+                store.setDynamicColor(it)
             }
         }
-        ToggleRow(stringResource(R.string.setup_respect_dnd), respectDnd) { store.setRespectDnd(it) }
-        ToggleRow(stringResource(R.string.setup_pause_saver), saverGuard) { store.setSaverGuard(it) }
-        ToggleRow(stringResource(R.string.setup_pause_low_battery), batteryGuard) {
-            store.setBatteryGuard(it)
-        }
-        if (batteryGuard) {
-            PixelSlider(
-                stringResource(R.string.setup_pause_below),
-                batteryMinPct.toFloat(),
-                Limits.BATTERY_MIN_PCT.toFloat()..Limits.BATTERY_MAX_PCT.toFloat(),
-                { store.setBatteryGuard(true, it.toInt()) },
-            ) { stringResource(R.string.setup_percent, it.toInt()) }
-            Caption(stringResource(R.string.setup_battery_note))
-        }
-    }
 
-    PixelCard(tone = 2) {
-        SectionTitle(stringResource(R.string.setup_safety_limits_title))
-        ToggleRow(
-            stringResource(R.string.setup_safety_limits_toggle),
-            safetyGuardsDisabled,
-        ) { wanted ->
-            if (wanted) {
-                confirmingSafetyLimits = true
-            } else {
-                store.setSafetyGuardsDisabled(false)
+        PixelCard {
+            FilledTonalButton(onClick = { requestQuickSettingsTile(ctx) }) {
+                ButtonLabel(stringResource(R.string.setup_add_tile), maxLines = 2)
             }
         }
-        Caption(stringResource(R.string.setup_safety_limits_caption))
+
+        PixelCard {
+            SectionTitle(
+                stringResource(R.string.setup_updates_title),
+                trailing = {
+                    Caption(
+                        stringResource(
+                            R.string.setup_updates_installed,
+                            BuildConfig.VERSION_NAME,
+                        )
+                    )
+                },
+            )
+            when {
+                checkingForUpdates -> Caption(stringResource(R.string.setup_updates_checking))
+                updateResult == null -> Unit
+                updateResult is UpdateCheckResult.Available -> Caption(
+                    stringResource(
+                        R.string.setup_updates_available,
+                        (updateResult as UpdateCheckResult.Available).release.versionName,
+                    )
+                )
+                updateResult is UpdateCheckResult.Current ->
+                    Caption(stringResource(R.string.setup_updates_current))
+                updateResult is UpdateCheckResult.NoPublishedRelease ->
+                    Caption(stringResource(R.string.setup_updates_none))
+                else -> Caption(stringResource(R.string.setup_updates_failed))
+            }
+
+            val available = updateResult as? UpdateCheckResult.Available
+            if (available != null && !checkingForUpdates) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = { openExternalUrl(ctx, available.release.pageUrl) }) {
+                        ButtonLabel(stringResource(R.string.setup_updates_view_release))
+                    }
+                    TextButton(onClick = checkForUpdates) {
+                        ButtonLabel(stringResource(R.string.setup_updates_check_again))
+                    }
+                }
+            } else {
+                FilledTonalButton(
+                    onClick = checkForUpdates,
+                    enabled = !checkingForUpdates,
+                ) {
+                    ButtonLabel(
+                        stringResource(
+                            if (checkingForUpdates) R.string.setup_updates_checking
+                            else R.string.setup_updates_check,
+                        )
+                    )
+                }
+            }
+        }
+
+        PixelCard {
+            SectionTitle(stringResource(R.string.setup_priority_title))
+            Caption(stringResource(R.string.setup_priority_body))
+            PixelSlider(
+                stringResource(R.string.setup_priority_label),
+                priority.toFloat(),
+                -10f..10f,
+                { store.setPriority(it.toInt()) },
+            ) { it.toInt().toString() }
+        }
     }
 
     if (confirmingFaceDown) {
@@ -409,187 +801,284 @@ fun SetupScreen(store: Store) {
         )
     }
 
-    var showConnectionDialog by remember { mutableStateOf(false) }
-    if (showConnectionDialog) {
-        ConnectionSetupDialog(store = store, onDismiss = { showConnectionDialog = false })
+    if (inspecting) {
+        NotificationInspectorDialog(store) { inspecting = false }
     }
 
-    val rendererConnected = store.isRendererConnectedForUi(status)
-
-    PixelCard(
-        tone = 2,
-        onClick = { showConnectionDialog = true },
-    ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                SectionTitle(stringResource(R.string.setup_privileged_title))
-                Caption(stringResource(R.string.setup_privileged_body))
-            }
-            Spacer(Modifier.width(12.dp))
-            LivePill(
-                text = if (rendererConnected) {
-                    stringResource(
-                        R.string.main_connected_pill,
-                        status.ledCount,
-                        stringResource(active.labelRes),
-                    )
-                } else {
-                    stringResource(R.string.main_not_connected)
-                },
-                ok = rendererConnected,
-            )
-        }
-    }
-
-    PixelCard {
-        ToggleRow(stringResource(R.string.shizuku_recovery_setting), notifyShizukuLoss,
-            onChange = store::setNotifyShizukuLoss)
-        Caption(stringResource(R.string.shizuku_recovery_help))
-    }
-
-
-    PixelCard {
-        SectionTitle(stringResource(R.string.setup_appearance_title))
-        ToggleRow(stringResource(R.string.setup_wallpaper_colours), dynamicColor) {
-            store.setDynamicColor(it)
-        }
-    }
-
-    PixelCard {
-        SectionTitle(
-            stringResource(R.string.setup_updates_title),
-            trailing = {
-                Caption(
-                    stringResource(
-                        R.string.setup_updates_installed,
-                        BuildConfig.VERSION_NAME,
-                    )
+    if (forgetting) {
+        AlertDialog(
+            onDismissRequest = { forgetting = false },
+            shape = MaterialTheme.shapes.extraLarge,
+            title = { Text(stringResource(R.string.setup_forget_chats_title)) },
+            text = {
+                Text(
+                    stringResource(R.string.setup_forget_chats_body),
+                    style = MaterialTheme.typography.bodyMedium,
                 )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        store.forgetConversations()
+                        forgetting = false
+                    },
+                ) { ButtonLabel(stringResource(R.string.setup_forget_chats_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { forgetting = false }) {
+                    ButtonLabel(stringResource(R.string.setup_forget_chats_dismiss))
+                }
             },
         )
-        when {
-            checkingForUpdates -> Caption(stringResource(R.string.setup_updates_checking))
-            updateResult == null -> Caption(stringResource(R.string.setup_updates_body))
-            updateResult is UpdateCheckResult.Available -> Caption(
-                stringResource(
-                    R.string.setup_updates_available,
-                    (updateResult as UpdateCheckResult.Available).release.versionName,
-                )
-            )
-            updateResult is UpdateCheckResult.Current ->
-                Caption(stringResource(R.string.setup_updates_current))
-            updateResult is UpdateCheckResult.NoPublishedRelease ->
-                Caption(stringResource(R.string.setup_updates_none))
-            else -> Caption(stringResource(R.string.setup_updates_failed))
-        }
-
-        val available = updateResult as? UpdateCheckResult.Available
-        if (available != null && !checkingForUpdates) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = { openExternalUrl(ctx, available.release.pageUrl) }) {
-                    ButtonLabel(stringResource(R.string.setup_updates_view_release))
-                }
-                TextButton(onClick = checkForUpdates) {
-                    ButtonLabel(stringResource(R.string.setup_updates_check_again))
-                }
-            }
-        } else {
-            FilledTonalButton(
-                onClick = checkForUpdates,
-                enabled = !checkingForUpdates,
-            ) {
-                ButtonLabel(
-                    stringResource(
-                        if (checkingForUpdates) R.string.setup_updates_checking
-                        else R.string.setup_updates_check,
-                    )
-                )
-            }
-        }
     }
-
-
-
-    PixelCard(tone = 2) {
-        SectionTitle(stringResource(R.string.setup_led_diagnostics_title))
-        Caption(stringResource(R.string.setup_led_diagnostics_body))
-        FilledTonalButton(
-            onClick = {
-                updateScope.launch {
-                    val lifecycle = store.lifecycleDiagnostics()
-                    val root = store.root.diagnostics()
-                    val payload = withContext(Dispatchers.IO) {
-                        val snapshot = store.freshRendererStatusSnapshot()
-                        RendererDiagnostics.format(
-                            status = snapshot.status,
-                            selectedTransport = snapshot.selectedTransport,
-                            activeTransport = snapshot.activeTransport,
-                            appVersionName = BuildConfig.VERSION_NAME,
-                            appVersionCode = BuildConfig.VERSION_CODE.toLong(),
-                            deviceModel = Build.MODEL,
-                            buildId = Build.ID,
-                            sdkInt = Build.VERSION.SDK_INT,
-                            capturedAtEpochMs = snapshot.capturedAtEpochMs,
-                            root = root,
-                            lifecycle = lifecycle,
-                        )
-                    }
-                    copy(ctx, payload, R.string.setup_led_diagnostics_copied)
-                }
-            },
-        ) {
-            ButtonLabel(stringResource(R.string.setup_led_diagnostics_copy))
-        }
-        Caption(stringResource(R.string.setup_led_cleanup_retry_body))
-        if (!status.alive || status.rendererStale) {
-            Caption(stringResource(R.string.setup_led_cleanup_renderer_unavailable))
-        }
-        FilledTonalButton(
-            onClick = { store.retryLedCleanup() },
-            enabled = store.isLedCleanupRetryEnabled(
-                masterEnabled = masterEnabled,
-                status = status,
-                requestPending = manualCleanupPending,
-            ),
-        ) {
-            ButtonLabel(
-                stringResource(
-                    if (manualCleanupInProgress) R.string.setup_led_cleanup_retry_pending
-                    else R.string.setup_led_cleanup_retry,
-                )
-            )
-        }
-    }
-
-    PixelCard {
-        SectionTitle(stringResource(R.string.setup_priority_title))
-        Caption(stringResource(R.string.setup_priority_body))
-        PixelSlider(
-            stringResource(R.string.setup_priority_label),
-            priority.toFloat(),
-            -10f..10f,
-            { store.setPriority(it.toInt()) },
-        ) { it.toInt().toString() }
-    }
-
-
 }
 
+@Composable
+internal fun ConnectionCards(store: Store, rendererConnected: Boolean) {
+    val ctx = LocalContext.current
+    val masterEnabled by store.enabled.collectAsStateWithLifecycle()
+    val transport by store.transport.collectAsStateWithLifecycle()
+    val rootState by store.root.state.collectAsStateWithLifecycle()
+    val shizukuState by store.shizuku.state.collectAsStateWithLifecycle()
+    val rootPresent = rootState in setOf(
+        RootBackend.State.AVAILABLE,
+        RootBackend.State.REQUESTING,
+        RootBackend.State.STARTING,
+        RootBackend.State.RUNNING,
+    )
 
+    if (rootPresent) {
+        PixelCard(tone = 2) {
+            SectionTitle(
+                stringResource(R.string.setup_privileged_title),
+                trailing = {
+                    LivePill(
+                        stringResource(
+                            if (rootState == RootBackend.State.RUNNING)
+                                R.string.setup_root_active else R.string.setup_root_available
+                        ),
+                        ok = rootState == RootBackend.State.RUNNING && rendererConnected,
+                    )
+                },
+            )
+            when (rootState) {
+                RootBackend.State.AVAILABLE -> if (masterEnabled && !rendererConnected)
+                    R.string.setup_root_disconnected_body else R.string.setup_root_available_body
+                RootBackend.State.REQUESTING -> R.string.setup_root_requesting_body
+                RootBackend.State.STARTING -> R.string.setup_root_starting_body
+                else -> null
+            }?.let { Caption(stringResource(it)) }
+            if (rootState == RootBackend.State.AVAILABLE) {
+                store.root.errorText()?.let { Caption(it) }
+            }
+            if (rootRetryVisible(rootState, rendererConnected)) {
+                Caption(stringResource(R.string.setup_led_cleanup_renderer_unavailable))
+                TextButton(onClick = store::retryRoot) {
+                    ButtonLabel(stringResource(R.string.setup_root_retry))
+                }
+            }
+        }
+    } else {
+        PixelCard(tone = 2) {
+            SectionTitle(stringResource(R.string.setup_privileged_title))
+            val selectable = listOf(Transport.AUTO, Transport.SHIZUKU, Transport.ADB)
+            val transportLabels = selectable.associateWith { stringResource(it.labelRes) }
+            SegmentedSelector(
+                options = selectable,
+                selected = transport.takeIf { it in selectable } ?: Transport.AUTO,
+                label = { transportLabels.getValue(it) },
+                onSelect = { store.setTransport(it) },
+            )
+            if (transport == Transport.AUTO) Caption(stringResource(R.string.setup_transport_auto_note))
+            if (rootState == RootBackend.State.DENIED || rootState == RootBackend.State.ERROR) {
+                Caption(
+                    store.root.errorText()
+                        ?: stringResource(R.string.setup_root_error_body)
+                )
+                TextButton(onClick = store::retryRoot) {
+                    ButtonLabel(stringResource(R.string.setup_root_retry))
+                }
+            }
+        }
+
+        Swap(transport, clip = true) { t ->
+            Column {
+                if (t != Transport.ADB) ShizukuCard(store, shizukuState)
+                if (t != Transport.SHIZUKU) AdbCard(ctx, store)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShizukuCard(store: Store, state: ShizukuBackend.State) {
+    val ctx = LocalContext.current
+    PixelCard {
+        // The card is named after the transport it is about, so it uses that same name.
+        SectionTitle(
+            stringResource(R.string.transport_shizuku),
+            trailing = {
+                val pill = when (state) {
+                    ShizukuBackend.State.CONNECTED -> R.string.shizuku_state_connected
+                    ShizukuBackend.State.CONNECTING -> R.string.shizuku_state_connecting
+                    ShizukuBackend.State.NEEDS_PERMISSION -> R.string.shizuku_state_needs_permission
+                    ShizukuBackend.State.NOT_RUNNING -> R.string.shizuku_state_not_running
+                    ShizukuBackend.State.NOT_INSTALLED -> R.string.shizuku_state_not_installed
+                    ShizukuBackend.State.FAILED -> R.string.shizuku_state_failed
+                }
+                LivePill(stringResource(pill), state == ShizukuBackend.State.CONNECTED)
+            },
+        )
+
+        Caption(stringResource(R.string.shizuku_reattach_note))
+
+        Swap(state, clip = true) { s ->
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                when (s) {
+                    ShizukuBackend.State.NOT_INSTALLED -> {
+                        Caption(stringResource(R.string.shizuku_not_installed_body))
+                        Button(onClick = { openShizukuListing(ctx) }) {
+                            ButtonLabel(stringResource(R.string.shizuku_get))
+                        }
+                    }
+
+                    ShizukuBackend.State.NOT_RUNNING -> {
+                        Caption(stringResource(R.string.shizuku_not_running_body))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(onClick = { openShizuku(ctx) }) {
+                                ButtonLabel(stringResource(R.string.shizuku_open))
+                            }
+                            TextButton(onClick = { store.shizuku.retry() }) {
+                                ButtonLabel(stringResource(R.string.shizuku_check_again))
+                            }
+                        }
+                        TextButton(onClick = { restartApp(ctx) }) {
+                            ButtonLabel(stringResource(R.string.shizuku_restart_app))
+                        }
+                    }
+
+                    ShizukuBackend.State.NEEDS_PERMISSION -> {
+                        Caption(stringResource(R.string.shizuku_needs_permission_body))
+                        Button(onClick = { store.shizuku.requestPermission() }) {
+                            ButtonLabel(stringResource(R.string.shizuku_request_access))
+                        }
+                    }
+
+                    ShizukuBackend.State.CONNECTED -> {
+                        TextButton(onClick = { store.disconnectShizuku() }) {
+                            ButtonLabel(stringResource(R.string.shizuku_disconnect))
+                        }
+                    }
+
+                    else -> {
+                        // Two kinds of failure text: the ones HiLight diagnoses itself, which are
+                        // translated, and whatever the framework handed back, which is not ours to
+                        // translate and is shown as it came.
+                        Caption(
+                            store.shizuku.errorRes()?.let { stringResource(it) }
+                                ?: store.shizuku.errorText()
+                                ?: stringResource(R.string.shizuku_unreachable)
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(onClick = { store.shizuku.retry() }) {
+                                ButtonLabel(stringResource(R.string.shizuku_retry))
+                            }
+                            TextButton(onClick = { openShizuku(ctx) }) {
+                                ButtonLabel(stringResource(R.string.shizuku_open))
+                            }
+                        }
+                        TextButton(onClick = { restartApp(ctx) }) {
+                            ButtonLabel(stringResource(R.string.shizuku_restart_app))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdbCard(ctx: Context, store: Store) {
+    val shizukuFenced by store.shizuku.unresolvedIncompatibleRenderer.collectAsStateWithLifecycle()
+    val status by store.status.collectAsStateWithLifecycle()
+    val active by store.activeTransport.collectAsStateWithLifecycle()
+    // The Shizuku card holding these actions is hidden on ADB, yet either fence blocks the LEDs on
+    // every connection (O-3, N-5). A new process clears both.
+    val fatalOnAdb = active == Transport.ADB && status.blackClearUnreleasedFatal
+    if (shizukuFenced || fatalOnAdb) {
+        PixelCard(tone = 2) {
+            Caption(
+                stringResource(
+                    if (shizukuFenced) R.string.recovery_blocked_shizuku
+                    else R.string.recovery_blocked_fatal
+                )
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (shizukuFenced) {
+                    Button(onClick = { store.shizuku.retry() }) {
+                        ButtonLabel(stringResource(R.string.shizuku_retry))
+                    }
+                }
+                TextButton(onClick = { restartApp(ctx) }) {
+                    ButtonLabel(stringResource(R.string.shizuku_restart_app))
+                }
+            }
+        }
+    }
+    PixelCard {
+        SectionTitle(stringResource(R.string.adb_title))
+        Caption(stringResource(R.string.adb_body))
+        // A tap copies the command and opens it in full; the next one closes it again.
+        var open by rememberSaveable { mutableStateOf(false) }
+        val openState = stringResource(
+            if (open) R.string.setup_category_expanded else R.string.setup_category_collapsed
+        )
+        Text(
+            ADB_COMMAND,
+            maxLines = if (open) Int.MAX_VALUE else 3,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = FontFamily.Monospace,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.medium)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .clickable(
+                    onClickLabel = if (open) null else stringResource(R.string.adb_copy),
+                    role = Role.Button,
+                ) {
+                    if (!open) copy(ctx, ADB_COMMAND, R.string.adb_copied)
+                    open = !open
+                }
+                .semantics { stateDescription = openState }
+                .padding(14.dp),
+        )
+        Caption(stringResource(R.string.adb_shells_note))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(onClick = { copy(ctx, ADB_COMMAND, R.string.adb_copied) }) {
+                ButtonLabel(stringResource(R.string.adb_copy))
+            }
+            TextButton(onClick = { copy(ctx, ADB_COMMAND_CMD, R.string.adb_copied_cmd) }) {
+                ButtonLabel(stringResource(R.string.adb_copy_cmd))
+            }
+        }
+        Caption(stringResource(R.string.adb_verify_note))
+        TextButton(onClick = { share(ctx, ADB_COMMAND) }) {
+            ButtonLabel(stringResource(R.string.adb_send))
+        }
+    }
+}
 
 // The confirmation is a resource rather than a string because these run from a click, outside
 // composition. "hilight" is the clipboard's own label for the clip, not something a reader sees.
-internal fun copy(ctx: Context, text: String, @StringRes toast: Int) {
+private fun copy(ctx: Context, text: String, @StringRes toast: Int) {
     ctx.getSystemService(ClipboardManager::class.java)
         ?.setPrimaryClip(ClipData.newPlainText("hilight", text))
     Toast.makeText(ctx, toast, Toast.LENGTH_SHORT).show()
 }
 
-internal fun share(ctx: Context, text: String) {
+private fun share(ctx: Context, text: String) {
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, text)
@@ -597,12 +1086,25 @@ internal fun share(ctx: Context, text: String) {
     ctx.startActivity(Intent.createChooser(send, ctx.getString(R.string.adb_share_title)))
 }
 
-internal fun openShizuku(ctx: Context) {
+private fun openShizuku(ctx: Context) {
     val launch = ctx.packageManager.getLaunchIntentForPackage(ShizukuBackend.SHIZUKU_PKG)
     if (launch != null) ctx.startActivity(launch) else openShizukuListing(ctx)
 }
 
-internal fun openShizukuListing(ctx: Context) {
+/**
+ * Shizuku hands its binder to an app only when the app's process starts, and a manager that
+ * restarted no longer accepts the old one. A fresh process is the one fix the app can't do by
+ * itself, so this relaunches HiLight's task and ends the current process. The privileged renderer
+ * runs in its own process and is rediscovered on start. It also clears an ownership fence or a
+ * pinned unreleased-renderer status, which live only in this process.
+ */
+private fun restartApp(ctx: Context) {
+    val launch = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName) ?: return
+    ctx.startActivity(Intent.makeRestartActivityTask(launch.component))
+    exitProcess(0)
+}
+
+private fun openShizukuListing(ctx: Context) {
     val uri = Uri.parse("https://shizuku.rikka.app/")
     runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
         .onFailure { Toast.makeText(ctx, R.string.setup_no_browser, Toast.LENGTH_SHORT).show() }
@@ -614,30 +1116,81 @@ private fun openExternalUrl(ctx: Context, pageUrl: String) {
         .onFailure { Toast.makeText(ctx, R.string.setup_no_browser, Toast.LENGTH_SHORT).show() }
 }
 
+/** A key, not a label: the channel's name is what the system's notification settings show. */
+private const val SELF_TEST_CHANNEL = "selftest"
+
+/** Null until the first test has created it. */
+private fun selfTestChannel(ctx: Context): NotificationChannel? =
+    ctx.getSystemService(NotificationManager::class.java).getNotificationChannel(SELF_TEST_CHANNEL)
+
+/** The test notification as the listener will read it, to find out whether any rule answers it. */
+internal fun selfTestMessage(pkg: String, title: String, text: String, silent: Boolean) =
+    MessageInfo(pkg = pkg, title = title, text = text, isSilent = silent)
+
+private fun selfTestMessage(ctx: Context): MessageInfo {
+    val channel = selfTestChannel(ctx)
+    return selfTestMessage(
+        ctx.packageName,
+        ctx.getString(R.string.setup_selftest_title),
+        ctx.getString(R.string.setup_selftest_body),
+        silent = channel != null &&
+            isSilentNotification(channel.importance, channel.sound != null, channel.shouldVibrate()),
+    )
+}
+
 internal fun postSelfTestNotification(ctx: Context) {
     val nm = ctx.getSystemService(NotificationManager::class.java)
-    // The channel id stays a literal — it is a key, not a label. The channel *name* is a label: it
-    // appears in the system's own notification settings for this app.
     nm.createNotificationChannel(
-        android.app.NotificationChannel(
-            "selftest",
+        NotificationChannel(
+            SELF_TEST_CHANNEL,
             ctx.getString(R.string.setup_selftest_channel),
             NotificationManager.IMPORTANCE_DEFAULT,
         )
     )
+    // The launcher's own intent, so a tap brings the app back as the user left it.
+    val openApp = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.let {
+        PendingIntent.getActivity(ctx, SELF_TEST_ID, it, PendingIntent.FLAG_IMMUTABLE)
+    }
     nm.notify(
-        42,
-        android.app.Notification.Builder(ctx, "selftest")
+        SELF_TEST_ID,
+        Notification.Builder(ctx, SELF_TEST_CHANNEL)
             .setContentTitle(ctx.getString(R.string.setup_selftest_title))
             .setContentText(ctx.getString(R.string.setup_selftest_body))
             .setSmallIcon(R.drawable.beacon_logo)
+            .setContentIntent(openApp)
             .setAutoCancel(true)
             .build()
     )
 }
 
-/** minutes since midnight to a 24-hour clock string */
-fun clock(minutes: Int): String = "%02d:%02d".format(minutes / 60, minutes % 60)
+private const val SELF_TEST_ID = 42
+
+/** Minutes since midnight as the phone shows the time; [twelveHour] is the pattern [locale] uses. */
+internal fun clock(minutes: Int, is24Hour: Boolean, locale: Locale, twelveHour: String): String =
+    LocalTime.of(minutes / 60 % 24, minutes % 60)
+        .format(DateTimeFormatter.ofPattern(if (is24Hour) "HH:mm" else twelveHour, locale))
+
+/** The two buttons that set when quiet hours start and end. */
+@Composable
+private fun QuietTimes(
+    startMin: Int,
+    endMin: Int,
+    is24Hour: Boolean,
+    onStart: (Int) -> Unit,
+    onEnd: (Int) -> Unit,
+) {
+    val ctx = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    val twelveHour = remember(locale) { DateFormat.getBestDateTimePattern(locale, "hma") }
+    ButtonGroup { buttonModifier ->
+        FilledTonalButton(onClick = { pickTime(ctx, startMin, onStart) }, modifier = buttonModifier) {
+            ButtonLabel(stringResource(R.string.setup_quiet_from, clock(startMin, is24Hour, locale, twelveHour)))
+        }
+        FilledTonalButton(onClick = { pickTime(ctx, endMin, onEnd) }, modifier = buttonModifier) {
+            ButtonLabel(stringResource(R.string.setup_quiet_until, clock(endMin, is24Hour, locale, twelveHour)))
+        }
+    }
+}
 
 private fun pickTime(ctx: Context, currentMinutes: Int, onPicked: (Int) -> Unit) {
     android.app.TimePickerDialog(
@@ -645,6 +1198,85 @@ private fun pickTime(ctx: Context, currentMinutes: Int, onPicked: (Int) -> Unit)
         { _, hour, minute -> onPicked(hour * 60 + minute) },
         currentMinutes / 60,
         currentMinutes % 60,
-        android.text.format.DateFormat.is24HourFormat(ctx),
+        DateFormat.is24HourFormat(ctx),
     ).show()
+}
+
+private fun openAppNotificationSettings(ctx: Context) {
+    ctx.startActivity(
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+    )
+}
+
+/**
+ * One collapsible group of Setup cards (issue #73). Only the title, an optional status pill and a
+ * chevron are shown while collapsed; the expanded state survives tab switches and rotation.
+ */
+@Composable
+private fun SettingsCategory(
+    key: String,
+    title: String,
+    icon: ImageVector,
+    initiallyExpanded: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    var expanded by rememberSaveable(key) { mutableStateOf(initiallyExpanded) }
+    // Open again only when the section starts needing attention (for example the renderer
+    // disconnects). Saved with the section, so returning to the tab keeps a deliberate collapse.
+    var neededAttention by rememberSaveable(key) { mutableStateOf(initiallyExpanded) }
+    LaunchedEffect(initiallyExpanded) {
+        if (initiallyExpanded && !neededAttention) expanded = true
+        neededAttention = initiallyExpanded
+    }
+    val state = stringResource(
+        if (expanded) R.string.setup_category_expanded else R.string.setup_category_collapsed
+    )
+    PixelCard(
+        tone = 3,
+        onClick = { expanded = !expanded },
+    ) {
+        // The card's click merges its children, so the state lives here to be read with the title.
+        Row(
+            Modifier.fillMaxWidth().semantics { stateDescription = state; role = Role.Button },
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
+            if (largeFont()) {
+                // At a large font size the badge goes under the title; beside it, it left the
+                // title one or two letters per line (U-05).
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    trailing?.invoke()
+                }
+            } else {
+                Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                trailing?.invoke()
+            }
+            ExpandChevron(expanded)
+        }
+    }
+    AnimatedVisibility(visible = expanded, enter = Motion.unfold, exit = Motion.fold) {
+        Column(Modifier.leaving(!expanded)) { content() }
+    }
+}
+
+/** Android asks the user itself; the app only has something to say when the tile is already there. */
+private fun requestQuickSettingsTile(ctx: Context) {
+    ctx.getSystemService(StatusBarManager::class.java).requestAddTileService(
+        ComponentName(ctx, HiLightTile::class.java),
+        ctx.getString(R.string.tile_label),
+        TileIcon.createWithResource(ctx, R.drawable.beacon_logo),
+        ctx.mainExecutor,
+    ) { result ->
+        when (result) {
+            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED ->
+                Toast.makeText(ctx.applicationContext, R.string.setup_tile_already_added, Toast.LENGTH_SHORT).show()
+            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED,
+            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> Unit
+            else -> Log.w("HiLightTile", "add tile request failed: $result")
+        }
+    }
 }
