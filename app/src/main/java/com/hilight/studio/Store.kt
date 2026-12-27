@@ -93,6 +93,32 @@ internal fun manualCleanupRequestForDestination(
     exactSourceStatus.lastSeenManualBlackClearRequestId < it
 }
 
+/**
+ * Arm for output that replaces [previousArm] while both wait behind a lifecycle fence (finding 4).
+ * A deliberate start survives an automatic update that coalesces over it, but never a disable.
+ */
+internal fun coalescedArm(previousArm: Boolean?, replacementEnabled: Boolean, replacementArm: Boolean): Boolean =
+    replacementArm || (replacementEnabled && previousArm == true)
+
+/**
+ * Whether output held dark while the Shizuku renderer was unconfirmed may be sent now (finding 1):
+ * only to the exact connection it was meant for, once that renderer is confirmed and nothing else
+ * (a handoff, a fence, another transport) owns the LEDs.
+ */
+internal fun shouldReplayDeferredShizukuOutput(
+    deferredGeneration: Long,
+    currentGeneration: Long?,
+    active: Transport,
+    status: HelperStatus,
+    lifecycleBusy: Boolean,
+    driving: Transport?,
+    /** Store always passes it; the default only keeps older call sites compiling. */
+    completeReadSinceDeferral: Boolean = true,
+): Boolean = active == Transport.SHIZUKU && !lifecycleBusy && driving == null &&
+    completeReadSinceDeferral &&
+    currentGeneration != null && currentGeneration == deferredGeneration &&
+    rendererConnectedForUi(status, lifecycleFenced = false)
+
 /** Output held behind a fatal ownership fence is replayable only after exact exit confirmation. */
 internal fun canReplayFatalFencedOutput(exactExitConfirmed: Boolean): Boolean =
     exactExitConfirmed

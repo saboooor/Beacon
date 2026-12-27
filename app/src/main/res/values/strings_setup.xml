@@ -194,4 +194,5 @@
     <string name="setup_safety_limits_confirm">Disable</string>
     <string name="setup_safety_limits_dismiss">Cancel</string>
 
+    <string name="shizuku_error_not_attached">Shizuku didn\'t accept Beacon, so restart the app.</string>
 </resources>
