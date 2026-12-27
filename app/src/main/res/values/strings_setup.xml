@@ -118,7 +118,10 @@
     <!-- The remembered chat names, which exist so per-contact rules need no typing. Said two ways
          because an empty list has nothing to count. -->
     <string name="setup_chats_none">No chats remembered yet. Chats are listed here so per-contact rules need no typing.</string>
-    <string name="setup_chats_remembered">%1$d chat names remembered on this device, so per-contact rules need no typing. Existing rules keep working if you clear them.</string>
+    <plurals name="setup_chats_remembered">
+        <item quantity="one">%1$d chat remembered on this device.</item>
+        <item quantity="other">%1$d chats remembered on this device.</item>
+    </plurals>
     <string name="setup_forget_chats_button">Forget remembered chats</string>
     <string name="setup_forget_chats_title">Forget remembered chats?</string>
     <string name="setup_forget_chats_body">The list the per-contact picker offers is cleared. Rules you have already made keep working, and chats are remembered again as messages arrive.</string>
@@ -190,7 +193,7 @@
     <string name="setup_safety_limits_toggle">Disable safety limits</string>
     <string name="setup_safety_limits_caption">Tapers brightness after 10s of continuous light and limits duty cycle to protect the LEDs from heat.</string>
     <string name="setup_safety_limits_warn_title">Disable safety limits?</string>
-    <string name="setup_safety_limits_warn_body">Disabling safety limits removes the 10-second brightness taper, the 50% duty-cycle rest protection, and duration clamps. Long continuous use can cause LED heating and excessive battery drain.</string>
+    <string name="setup_safety_limits_warn_body">Disabling safety limits removes duration caps, the brightness taper after 10 seconds and the rest period that limits LED use to 50%. Continuous use can heat the LEDs and drain your battery.</string>
     <string name="setup_safety_limits_confirm">Disable</string>
     <string name="setup_safety_limits_dismiss">Cancel</string>
 
@@ -201,4 +204,16 @@
     <string name="notification_access_disclosure_title">Allow Beacon to read notifications?</string>
     <string name="setup_category_collapsed">Collapsed</string>
     <string name="setup_category_expanded">Expanded</string>
+    <string name="recovery_blocked_fatal">The lights are blocked: the connection couldn\'t release them.</string>
+    <string name="recovery_blocked_shizuku">The lights are blocked until an earlier Shizuku connection is confirmed closed.</string>
+    <string name="setup_add_tile">Add Quick Settings tile</string>
+    <string name="setup_category_app">App settings</string>
+    <string name="setup_category_connected">Ready</string>
+    <string name="setup_category_connection">Connection and permissions</string>
+    <string name="setup_category_lighting">When lights show</string>
+    <string name="setup_category_needs_attention">Needs attention</string>
+    <string name="setup_category_troubleshooting">Testing and diagnostics</string>
+    <string name="setup_test_needs_rule">Add a rule for Beacon or Any app first.</string>
+    <string name="setup_tile_already_added">Tile already added</string>
+    <string name="shizuku_restart_app">Restart app</string>
 </resources>

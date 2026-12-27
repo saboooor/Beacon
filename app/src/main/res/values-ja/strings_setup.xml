@@ -188,7 +188,9 @@
     <string name="setup_chats_none">記憶されたチャットはまだありません。ここに一覧されることで、連絡先別ルールを作るときに名前を入力する必要がなくなります。</string>
     <!-- "%1$d chat names remembered on this device, so per-contact rules need no typing. Existing
          rules keep working if you clear them." -->
-    <string name="setup_chats_remembered">この端末に %1$d 件のチャット名を記憶しています。そのため連絡先別ルールを作るときに名前を入力する必要がありません。削除しても既存のルールはそのまま動作します。</string>
+    <plurals name="setup_chats_remembered">
+        <item quantity="other">この端末に %1$d 件のチャットを記憶しています。</item>
+    </plurals>
     <!-- "Forget remembered chats" -->
     <string name="setup_forget_chats_button">記憶したチャットを削除</string>
     <!-- "Forget remembered chats?" -->
@@ -311,4 +313,16 @@
     <string name="notification_access_disclosure_title">Beacon に通知の読み取りを許可しますか</string>
     <string name="setup_category_collapsed">折りたたみ</string>
     <string name="setup_category_expanded">展開</string>
+    <string name="recovery_blocked_fatal">接続が LED を解放できなかったため、LED は使えません。</string>
+    <string name="recovery_blocked_shizuku">以前の Shizuku 接続の終了を確認できるまで LED は使えません。</string>
+    <string name="setup_add_tile">クイック設定にタイルを追加</string>
+    <string name="setup_category_app">アプリの設定</string>
+    <string name="setup_category_connected">準備完了</string>
+    <string name="setup_category_connection">接続と権限</string>
+    <string name="setup_category_lighting">点灯する条件</string>
+    <string name="setup_category_needs_attention">要確認</string>
+    <string name="setup_category_troubleshooting">テストと診断</string>
+    <string name="setup_test_needs_rule">先に Beacon または「すべてのアプリ」のルールを追加してください。</string>
+    <string name="setup_tile_already_added">タイルは追加済みです</string>
+    <string name="shizuku_restart_app">アプリを再起動</string>
 </resources>
