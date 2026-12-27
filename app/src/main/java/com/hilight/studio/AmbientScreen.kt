@@ -1,94 +1,111 @@
 package com.hilight.studio
 
-import androidx.compose.animation.AnimatedContent
+import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import android.widget.Toast
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-/** The always-on look: pattern, colours, timing. */
+/** The main style: pattern, colours, timing. */
 @Composable
 fun AmbientScreen(store: Store) {
     val ambient by store.ambient.collectAsStateWithLifecycle()
     val enabled by store.enabled.collectAsStateWithLifecycle()
+    val autoOffMs by store.ambientTimeoutMs.collectAsStateWithLifecycle()
     val currentMedia by store.currentMedia.collectAsStateWithLifecycle()
+    val unlimited by store.safetyGuardsDisabled.collectAsStateWithLifecycle()
     var editingLed by rememberSaveable { mutableIntStateOf(0) }
 
+    PresetsCard(store)
     TryAnEffectCard(store)
 
     PixelCard(tone = 2) {
-        SectionTitle(stringResource(R.string.style_always_on_style))
-        PatternCarousel(
-            selected = ambient.pattern,
-            options = Pattern.entries,
-            onSelect = { store.setAmbient(ambient.copy(pattern = it)) },
-            ambient = ambient,
+        SectionTitle(
+            stringResource(R.string.style_main_style),
+            trailing = {
+                if (!unlimited) Caption(stringResource(R.string.style_auto_off, formatDuration(autoOffMs)))
+            },
         )
-        if (!enabled) {
-            Text(
-                stringResource(R.string.style_control_off_warning),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+        LedStrip(ambient.pattern, ambient, active = enabled, heightDp = 46)
+        Unfold(
+            open = !enabled,
+            control = {
+                PatternCarousel(
+                    selected = ambient.pattern,
+                    options = Pattern.entries,
+                    onSelect = { pattern -> store.setAmbient(ambient.copy(pattern = pattern)) },
+                    ambient = ambient,
+                )
+            },
+        ) {
+            CaptionAction(
+                text = stringResource(R.string.style_control_off_warning),
+                button = stringResource(R.string.style_turn_on),
+                textColor = MaterialTheme.colorScheme.error,
+                onClick = { store.setEnabled(true) },
             )
         }
     }
 
     // options morph rather than jump when the pattern changes
-    AnimatedContent(
-        targetState = ambient.pattern,
-        transitionSpec = { fadeIn(tween(180)).togetherWith(fadeOut(tween(120))) },
-        label = "patternOptions",
-    ) { pattern ->
+    Swap(ambient.pattern, clip = true) { pattern ->
         Column {
             when (pattern) {
                 Pattern.RANDOM -> PixelCard {
@@ -123,19 +140,25 @@ fun AmbientScreen(store: Store) {
                     ToggleRow(stringResource(R.string.style_rainbow_spread), ambient.rainbowSpread) {
                         store.setAmbient(ambient.copy(rainbowSpread = it))
                     }
-                    Caption(stringResource(R.string.style_rainbow_spread_off))
                 }
 
                 Pattern.CUSTOM -> PixelCard {
                     SectionTitle(stringResource(R.string.style_per_led_colours))
                     Caption(stringResource(R.string.style_per_led_hint))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        ambient.perLed.forEachIndexed { i, c ->
-                            LedSwatch(
-                                color = c,
-                                selected = i == editingLed,
-                                modifier = Modifier.weight(1f),
-                            ) { editingLed = i }
+                    // Two rows of four: eight 48 dp targets don't fit one row.
+                    Column(Modifier.selectableGroup()) {
+                        ambient.perLed.chunked(4).forEachIndexed { row, colours ->
+                            Row(Modifier.fillMaxWidth()) {
+                                colours.forEachIndexed { column, c ->
+                                    val i = row * 4 + column
+                                    LedSwatch(
+                                        color = c,
+                                        selected = i == editingLed,
+                                        name = stringResource(R.string.style_led_number, i + 1),
+                                        modifier = Modifier.weight(1f),
+                                    ) { editingLed = i }
+                                }
+                            }
                         }
                     }
                     ColorPicker(
@@ -148,54 +171,8 @@ fun AmbientScreen(store: Store) {
                         },
                         label = stringResource(R.string.style_led_number, editingLed + 1),
                     )
-                    PixelSlider(
-                        stringResource(R.string.style_rotate_around_array),
-                        ambient.rotateMs.toFloat(),
-                        0f..2000f,
-                        { store.setAmbient(ambient.copy(rotateMs = it.toInt())) },
-                    ) {
-                        if (it < 50) stringResource(R.string.style_rotate_off)
-                        else stringResource(R.string.duration_ms, it.toInt())
-                    }
-                    if (ambient.rotateMs >= 50) {
-                        ToggleRow(
-                            stringResource(R.string.style_rotate_fade),
-                            ambient.rotateFade,
-                        ) { store.setAmbient(ambient.copy(rotateFade = it)) }
-                    }
-                    val ctx = LocalContext.current
-                    val dark = isSystemInDarkTheme()
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilledTonalButton(
-                            onClick = {
-                                store.setAmbient(
-                                    ambient.copy(
-                                        perLed = List(LED_COUNT) { i -> Renderer.hsv(i * 360f / LED_COUNT) })
-                                )
-                            },
-                            modifier = Modifier.weight(1f),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-                        ) { ButtonLabel(stringResource(Pattern.RAINBOW.shortLabelRes)) }
-                        FilledTonalButton(
-                            onClick = { store.setAmbient(ambient.copy(perLed = wallpaperLedColours(ctx, dark))) },
-                            modifier = Modifier.weight(1f),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-                        ) { ButtonLabel(stringResource(R.string.style_wallpaper)) }
-                        if (currentMedia != null) {
-                            FilledTonalButton(
-                                onClick = { store.applyMediaColorsToAmbient() },
-                                modifier = Modifier.weight(1f),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-                            ) { ButtonLabel(stringResource(R.string.style_media_button)) }
-                        }
-                        FilledTonalButton(
-                            onClick = {
-                                store.setAmbient(ambient.copy(perLed = List(LED_COUNT) { ambient.color }))
-                            },
-                            modifier = Modifier.weight(1f),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-                        ) { ButtonLabel(stringResource(R.string.pattern_solid)) }
-                    }
+                    RotationControls(store, ambient)
+                    FillAllButtons(store, selectedColour = ambient.perLed[editingLed])
                 }
 
                 Pattern.GRADIENT -> PixelCard {
@@ -212,27 +189,11 @@ fun AmbientScreen(store: Store) {
                     )
                     if (currentMedia != null) {
                         FilledTonalButton(
-                            onClick = { store.applyMediaGradientToAmbient() },
+                            onClick = store::applyMediaGradientToAmbient,
                             modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            ButtonLabel(stringResource(R.string.style_use_media_colors))
-                        }
+                        ) { ButtonLabel(stringResource(R.string.style_use_media_colors)) }
                     }
-                    PixelSlider(
-                        stringResource(R.string.style_rotate_around_array),
-                        ambient.rotateMs.toFloat(),
-                        0f..2000f,
-                        { store.setAmbient(ambient.copy(rotateMs = it.toInt())) },
-                    ) {
-                        if (it < 50) stringResource(R.string.style_rotate_off)
-                        else stringResource(R.string.duration_ms, it.toInt())
-                    }
-                    if (ambient.rotateMs >= 50) {
-                        ToggleRow(
-                            stringResource(R.string.style_rotate_fade),
-                            ambient.rotateFade,
-                        ) { store.setAmbient(ambient.copy(rotateFade = it)) }
-                    }
+                    RotationControls(store, ambient)
                 }
 
                 Pattern.OFF -> PixelCard {
@@ -241,7 +202,7 @@ fun AmbientScreen(store: Store) {
                 }
 
                 else -> PixelCard {
-                    SectionTitle(stringResource(R.string.style_colour))
+                    SectionTitle(stringResource(pattern.labelRes))
                     ColorPicker(ambient.color, { store.setAmbient(ambient.copy(color = it)) })
                 }
             }
@@ -258,25 +219,98 @@ fun AmbientScreen(store: Store) {
                             typeInSeconds = true,
                         ) { formatDuration(it.toInt()) }
                         pattern.cycleMeaningRes?.let { Caption(stringResource(it)) }
-                        Caption(stringResource(R.string.style_shorter_is_faster))
                     }
                     PixelSlider(
                         stringResource(R.string.style_brightness),
                         ambient.brightness,
-                        0.02f..1f,
+                        Ambient.MIN_BRIGHTNESS..1f,
                         { store.setAmbient(ambient.copy(brightness = it)) },
                     ) { stringResource(R.string.style_percent, (it * 100).toInt()) }
-                    Caption(stringResource(R.string.style_brightness_note))
                 }
             }
         }
     }
-
-    PresetsCard(store)
     MediaCard(store)
     DeviceSignalsSection(store)
 }
 
+@Composable
+private fun RotationControls(store: Store, ambient: Ambient) {
+    // The renderer rotates only above 50 ms, so 50 itself is off (N-22).
+    val rotating = ambient.rotateMs > Renderer.ROTATE_MIN_MS
+    Unfold(
+        open = rotating,
+        control = {
+            ToggleRow(stringResource(R.string.style_rotate_colours), rotating) {
+                store.setAmbient(ambient.copy(rotateMs = if (it) Renderer.ROTATE_DEFAULT_MS else 0))
+            }
+        },
+    ) {
+        // Switching off sets 0; the slider folds away with the time it had.
+        var stepMs by remember { mutableIntStateOf(ambient.rotateMs) }
+        if (rotating) stepMs = ambient.rotateMs
+        PixelSlider(
+            stringResource(R.string.style_time_per_step),
+            stepMs.toFloat(),
+            100f..2000f,
+            { store.setAmbient(ambient.copy(rotateMs = Renderer.rotateMsFromSlider(it))) },
+        ) { stringResource(R.string.duration_seconds_fraction, "%.1f".format(it / 1000f)) }
+        ToggleRow(stringResource(R.string.style_rotate_fade), ambient.rotateFade) {
+            store.setAmbient(ambient.copy(rotateFade = it))
+        }
+    }
+}
+
+/** The three buttons that replace all eight colours at once, each with an Undo. */
+@Composable
+private fun FillAllButtons(store: Store, selectedColour: Int) {
+    val ctx = LocalContext.current
+    val dark = isSystemInDarkTheme()
+    val showUndo = rememberUndoBar()
+    val filled = stringResource(R.string.style_fill_done)
+    val fill: (List<Int>) -> Unit = { colours ->
+        val before = store.ambient.value.perLed
+        store.setAmbient(store.ambient.value.copy(perLed = colours))
+        // A second tap changes nothing, and must not replace the way back to the user's own colours.
+        if (colours != before) {
+            showUndo(filled) { store.setAmbient(store.ambient.value.copy(perLed = before)) }
+        }
+    }
+    // Narrow padding, so the three labels fit beside each other.
+    val padding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+    Caption(stringResource(R.string.style_fill_all))
+    ButtonGroup { buttonModifier ->
+        FilledTonalButton(
+            onClick = { fill(List(LED_COUNT) { i -> Renderer.hsv(i * 360f / LED_COUNT) }) },
+            contentPadding = padding,
+            modifier = buttonModifier,
+        ) { ButtonLabel(stringResource(Pattern.RAINBOW.shortLabelRes)) }
+        FilledTonalButton(
+            onClick = { fill(wallpaperLedColours(ctx, dark)) },
+            contentPadding = padding,
+            modifier = buttonModifier,
+        ) { ButtonLabel(stringResource(R.string.style_wallpaper)) }
+        FilledTonalButton(
+            onClick = { fill(List(LED_COUNT) { selectedColour }) },
+            contentPadding = padding,
+            modifier = buttonModifier,
+        ) { ButtonLabel(stringResource(R.string.style_this_colour)) }
+    }
+}
+
+/**
+ * Text typed or pasted into Style's dialogs is kept across recreation only while it is small. Saved
+ * state goes through Android's binder transaction (about 1 MB for the whole activity), so a very large
+ * paste saved as it is would crash the app with TransactionTooLargeException when it goes to the
+ * background. An export of every preset is a few KB; a larger text stays in memory while the app runs.
+ */
+internal const val MAX_SAVED_TEXT_CHARS = 16_384
+internal val BoundedTextSaver = Saver<String, String>(
+    save = { if (it.length <= MAX_SAVED_TEXT_CHARS) it else "" },
+    restore = { it },
+)
+
+/** Saved looks: apply with a tap, save the current one, and move them between devices as JSON. */
 /**
  * White-light effects have no colour of their own, so give their tiles a readable accent.
  */
@@ -294,7 +328,7 @@ private data class EffectTest(val labelRes: Int, val pattern: Pattern, val color
 private fun TryAnEffectCard(store: Store) {
     val launchPreview = rememberPreviewLauncher(store)
     val enabled by store.enabled.collectAsStateWithLifecycle()
-    val ambient by store.ambient.collectAsStateWithLifecycle()
+    val previewLook by store.previewLook.collectAsStateWithLifecycle()
     val status by store.status.collectAsStateWithLifecycle()
 
     val tests: List<EffectTest> = listOf(
@@ -315,46 +349,62 @@ private fun TryAnEffectCard(store: Store) {
         EffectTest(Pattern.CHASE.shortLabelRes, Pattern.CHASE, 0xFF00B0FF.toInt()),
     )
 
+    val connected = store.isRendererConnectedForUi(status)
+    val profile = rememberDeviceProfile()
+    val context = LocalContext.current.applicationContext
+    val blockedReason = when {
+        !profile.hasHiLight -> stringResource(R.string.hero_no_array)
+        !connected -> stringResource(R.string.test_not_connected)
+        !enabled -> stringResource(R.string.live_tests_turn_on_first)
+        else -> null
+    }
+    val showEffectBar = rememberActionBar(stringResource(R.string.live_use_style))
+    val showUndo = rememberUndoBar()
+    val styleChanged = stringResource(R.string.live_main_style_changed)
+
     PixelCard {
         SectionTitle(stringResource(R.string.live_tests_title))
-        Caption(stringResource(R.string.live_tests_caption))
+        // Two per row at a large font size, so a label like "Rainbow" never splits mid-word (U-05).
+        val perRow = if (largeFont()) 2 else 3
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            tests.chunked(3).forEach { row ->
+            tests.chunked(perRow).forEach { row ->
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    row.forEach { test ->
-                        val tileAmbient = remember(test.pattern, test.color) {
-                            Ambient(
-                                pattern = test.pattern,
-                                color = test.color,
-                                speedMs = 1200,
-                                brightness = 1f,
-                                randomIntervalMs = 500,
-                            )
-                        }
+                    row.forEach { (labelRes, pattern, color) ->
+                        val effect = effectLook(pattern, color)
+                        val effectName = stringResource(effect.pattern.labelRes)
                         PixelTile(
-                            label = stringResource(test.labelRes),
-                            accent = tileAccent(test.pattern, test.color),
-                            enabled = enabled && status.alive,
+                            label = stringResource(labelRes),
+                            accent = tileAccent(pattern, color),
+                            // The same "connected" the headline uses, so a tile is never live
+                            // under "Not connected" (N-16).
+                            enabled = blockedReason == null,
                             modifier = Modifier.weight(1f),
+                            playing = previewLook == effect,
+                            blockedReason = blockedReason,
+                            onBlocked = {
+                                Toast.makeText(context, blockedReason, Toast.LENGTH_SHORT).show()
+                            },
                             onClick = {
-                                if (test.pattern == Pattern.RANDOM) {
-                                    launchPreview(test.pattern, test.color, 1200, 1f, 4_000, ambient.copy(pattern = Pattern.RANDOM))
-                                } else {
-                                    launchPreview(test.pattern, test.color, 1200, 1f, 4_000, null)
+                                val played = launchPreview(
+                                    effect.pattern, effect.color, effect.speedMs, effect.brightness, 4_000,
+                                )
+                                if (played) showEffectBar(effectName) {
+                                    val before = store.ambient.value
+                                    // The new style first, so the old one can't flash between the two.
+                                    store.setAmbient(before.withEffect(effect))
+                                    store.stopPreview()
+                                    showUndo(styleChanged) { store.setAmbient(before) }
                                 }
                             },
                         ) {
-                            HiLightDiscPreview(
-                                pattern = test.pattern,
-                                cfg = tileAmbient,
-                                active = enabled && status.alive,
-                                modifier = Modifier.size(26.dp),
-                            )
+                            HiLightDiscPreview(pattern, effect, active = enabled && connected, modifier = Modifier.size(26.dp))
                         }
                     }
+                    // A short last row keeps the same tile width as the rows above it.
+                    repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -377,66 +427,129 @@ internal fun presetSaveTarget(
     return PresetSaveTarget(name, replaces = name in used)
 }
 
-/** Saved looks: apply with a tap, save the current one, and move them between devices as JSON. */
 @Composable
 private fun PresetsCard(store: Store) {
     val ctx = LocalContext.current
     val presets by store.presets.collectAsStateWithLifecycle()
-    var naming by remember { mutableStateOf(false) }
-    var importing by remember { mutableStateOf(false) }
-    var name by remember { mutableStateOf("") }
-    var importText by remember { mutableStateOf("") }
+    val ambient by store.ambient.collectAsStateWithLifecycle()
+    val showUndo = rememberUndoBar()
+    // Saved, so a half-typed name or pasted presets survive a font size or language change and the
+    // process being killed in the background, like the rule editors' drafts.
+    var naming by rememberSaveable { mutableStateOf(false) }
+    var importing by rememberSaveable { mutableStateOf(false) }
+    var name by rememberSaveable(stateSaver = BoundedTextSaver) { mutableStateOf("") }
+    var importText by rememberSaveable(stateSaver = BoundedTextSaver) { mutableStateOf("") }
+    val chips = rememberLazyListState()
+    // A look that was just saved is shown, wherever in the row it landed.
+    var savedName by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(savedName, presets) {
+        val saved = savedName ?: return@LaunchedEffect
+        // Not yet the list with the saved look in its place; this runs again when it is.
+        if (presets != store.presets.value) return@LaunchedEffect
+        try {
+            chips.showItem(presets.indexOfLast { it.name == saved })
+        } finally {
+            if (savedName == saved) savedName = null
+        }
+    }
 
     PixelCard {
         SectionTitle(
             stringResource(R.string.style_presets),
-            trailing = { Caption(stringResource(R.string.style_presets_saved, presets.size)) },
+            trailing = {
+                CountCaption(presets.size) { stringResource(R.string.style_presets_saved, it) }
+            },
         )
-        if (presets.isEmpty()) {
-            Caption(stringResource(R.string.style_presets_empty))
-        } else {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        Swap(presets.isEmpty(), clip = true) { none ->
+            if (none) Caption(stringResource(R.string.style_presets_empty), Modifier.fillMaxWidth())
+            else LazyRow(
+                state = chips,
+                modifier = Modifier.fillMaxWidth().selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                val usedKeys = HashSet<String>()
                 presets.forEach { preset ->
-                    Row(
-                        Modifier
-                            .background(
-                                MaterialTheme.colorScheme.surfaceContainerHighest,
-                                CircleShape,
-                            )
-                            .clickable { store.applyPreset(preset) }
-                            .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(preset.name, style = MaterialTheme.typography.labelLarge)
-                        Text(
-                            "✕",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .clickable { store.deletePreset(preset) }
-                                .padding(horizontal = 6.dp),
+                    item(key = usedKeys.addUnique(preset.name)) {
+                        // Apply and delete are separate 48 dp targets, and delete has a name and an
+                        // Undo, so a near miss on the chip no longer loses a saved look (C-13).
+                        val deleteLabel = stringResource(R.string.style_preset_delete, preset.name)
+                        val deletedMessage = stringResource(R.string.style_preset_deleted, preset.name)
+                        val appliedMessage = stringResource(R.string.style_preset_applied, preset.name)
+                        val inUse = preset.ambient == ambient
+                        val bg = animateColorAsState(
+                            if (inUse) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surfaceContainerHighest,
+                            tween(Motion.COLOUR_MS),
+                            label = "presetBg",
                         )
+                        val fg = animateColorAsState(
+                            if (inUse) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurface,
+                            tween(Motion.COLOUR_MS),
+                            label = "presetFg",
+                        )
+                        val icon = animateColorAsState(
+                            if (inUse) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tween(Motion.COLOUR_MS),
+                            label = "presetIcon",
+                        )
+                        Row(
+                            listMotion().clip(CircleShape).drawBehind { drawRect(bg.value) },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                Modifier
+                                    .heightIn(min = 48.dp)
+                                    .selectable(selected = inUse, role = Role.RadioButton) {
+                                        val before = store.ambient.value
+                                        store.applyPreset(preset)
+                                        // Tapping the preset in use only lights it again, and must not
+                                        // replace the way back to the look before it.
+                                        if (before != preset.ambient) {
+                                            showUndo(appliedMessage) { store.setAmbient(before) }
+                                        }
+                                    }
+                                    .padding(start = 16.dp, end = 4.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                BasicText(
+                                    preset.name,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = { fg.value },
+                                )
+                            }
+                            IconButton(onClick = {
+                                val index = store.deletePreset(preset)
+                                showUndo(deletedMessage) {
+                                    store.restorePreset(preset, index)
+                                }
+                            }) {
+                                Icon(
+                                    rememberVectorPainter(Icons.Rounded.Close),
+                                    tint = { icon.value },
+                                    contentDescription = deleteLabel,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        ButtonGroup { buttonModifier ->
             FilledTonalButton(
                 onClick = { name = ""; naming = true },
-                modifier = Modifier.weight(1f),
+                modifier = buttonModifier,
             ) { ButtonLabel(stringResource(R.string.common_save)) }
             FilledTonalButton(
                 onClick = { shareText(ctx, store.exportPresets()) },
                 enabled = presets.isNotEmpty(),
-                modifier = Modifier.weight(1f),
+                modifier = buttonModifier,
             ) { ButtonLabel(stringResource(R.string.style_export)) }
             FilledTonalButton(
                 onClick = { importText = ""; importing = true },
-                modifier = Modifier.weight(1f),
+                modifier = buttonModifier,
             ) { ButtonLabel(stringResource(R.string.style_import)) }
         }
     }
@@ -444,7 +557,7 @@ private fun PresetsCard(store: Store) {
     if (naming) {
         val resources = LocalResources.current
         val target = presetSaveTarget(name, presets) { resources.getString(R.string.style_preset_default_name, it) }
-        var replacing by remember(target) { mutableStateOf(false) }
+        var replacing by rememberSaveable(target.name, target.replaces) { mutableStateOf(false) }
         val dismiss = { if (replacing) replacing = false else naming = false }
         AlertDialog(
             onDismissRequest = dismiss,
@@ -471,6 +584,7 @@ private fun PresetsCard(store: Store) {
                         replacing = true
                     } else {
                         store.savePreset(target.name)
+                        savedName = target.name
                         naming = false
                     }
                 }) { ButtonLabel(stringResource(if (replacing) R.string.style_replace else R.string.common_save)) }
@@ -487,12 +601,17 @@ private fun PresetsCard(store: Store) {
             shape = MaterialTheme.shapes.extraLarge,
             title = { Text(stringResource(R.string.style_paste_exported_presets)) },
             text = {
-                OutlinedTextField(
-                    value = importText,
-                    onValueChange = { importText = it },
-                    label = { Text(stringResource(R.string.style_import_json_field)) },
-                    modifier = Modifier.heightIn(max = 220.dp),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = importText,
+                        onValueChange = { importText = it },
+                        label = { Text(stringResource(R.string.style_import_json_field)) },
+                        modifier = Modifier.heightIn(max = 220.dp),
+                    )
+                    FilledTonalButton(onClick = { clipboardText(ctx)?.let { importText = it } }) {
+                        ButtonLabel(stringResource(R.string.style_paste))
+                    }
+                }
             },
             confirmButton = {
                 val res = LocalResources.current
@@ -505,7 +624,7 @@ private fun PresetsCard(store: Store) {
                         // locale switch this toast would have been built from the previous language's
                         // resources.
                         if (added == null) res.getString(R.string.style_import_failed)
-                        else res.getString(R.string.style_import_count, added),
+                        else res.getQuantityString(R.plurals.style_import_count, added, added),
                         Toast.LENGTH_SHORT,
                     ).show()
                     importing = false
@@ -519,6 +638,10 @@ private fun PresetsCard(store: Store) {
         )
     }
 }
+
+private fun clipboardText(ctx: android.content.Context): String? =
+    ctx.getSystemService(android.content.ClipboardManager::class.java)
+        ?.primaryClip?.getItemAt(0)?.text?.toString()
 
 private fun shareText(ctx: android.content.Context, text: String) {
     val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
@@ -549,26 +672,24 @@ fun PatternCarousel(
 
     LazyRow(
         state = listState,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(options, key = { it.key }) { p ->
             val isSelected = p == selected
-            val bg by animateColorAsState(
+            val bg = animateColorAsState(
                 if (isSelected) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.surfaceContainerHighest,
+                tween(Motion.COLOUR_MS),
                 label = "chipBg",
             )
-            val fg by animateColorAsState(
+            val fg = animateColorAsState(
                 if (isSelected) MaterialTheme.colorScheme.onPrimary
                 else MaterialTheme.colorScheme.onSurfaceVariant,
+                tween(Motion.COLOUR_MS),
                 label = "chipFg",
             )
-            val scale by animateFloatAsState(
-                if (isSelected) 1.04f else 1f,
-                spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMedium),
-                label = "chipScale",
-            )
+            val scale = animateFloatAsState(if (isSelected) 1.04f else 1f, Motion.touch, label = "chipScale")
             val chipColor = if (ambient != null && ambient.color != 0) ambient.color else 0xFF00E5FF.toInt()
             val chipAmbient = remember(p, ambient, chipColor) {
                 (ambient ?: Ambient(color = chipColor)).copy(
@@ -578,28 +699,26 @@ fun PatternCarousel(
                     randomIntervalMs = if (p == Pattern.RANDOM) 500 else (ambient?.randomIntervalMs ?: 1500),
                 )
             }
+            // A 48 dp radio target; the chip keeps its look (C-19).
             Box(
                 Modifier
-                    .scale(scale)
+                    .minimumInteractiveComponentSize()
+                    .scaledBy(scale)
                     .clip(CircleShape)
-                    .background(bg)
-                    .clickable {
+                    .drawBehind { drawRect(bg.value) }
+                    .selectable(selected = isSelected, role = Role.RadioButton) {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         onSelect(p)
                     }
                     .padding(start = 8.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    HiLightDiscPreview(
-                        pattern = p,
-                        cfg = chipAmbient,
-                        active = true,
-                        modifier = Modifier.size(24.dp),
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HiLightDiscPreview(p, chipAmbient, active = true, modifier = Modifier.size(24.dp))
+                    BasicText(
+                        stringResource(p.labelRes),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = { fg.value },
                     )
-                    Text(stringResource(p.labelRes), style = MaterialTheme.typography.labelLarge, color = fg)
                 }
             }
         }
@@ -610,31 +729,34 @@ fun PatternCarousel(
 internal fun LedSwatch(
     color: Int,
     selected: Boolean,
+    name: String,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
-    val scale by animateFloatAsState(
-        if (selected) 1.1f else 1f,
-        spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMedium),
-        label = "ledSwatch",
-    )
+    val scale = animateFloatAsState(if (selected) 1.1f else 1f, Motion.touch, label = "ledSwatch")
+    // A 48 dp radio target named "LED 3", around the visible circle (C-19).
     Box(
         modifier
-            .scale(scale)
-            .aspectRatio(1f)
-            .background(Color(color), CircleShape)
-            .border(
-                if (selected) 3.dp else 1.dp,
-                if (selected) MaterialTheme.colorScheme.onSurface
-                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                CircleShape,
-            )
-            .clickable {
+            .heightIn(min = 48.dp)
+            .selectable(selected = selected, role = Role.RadioButton) {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 onClick()
-            },
+            }
+            .semantics { contentDescription = name },
         contentAlignment = Alignment.Center,
-    ) {}
+    ) {
+        Box(
+            Modifier
+                .size(40.dp)
+                .scaledBy(scale)
+                .background(Color(color), CircleShape)
+                .border(
+                    if (selected) 3.dp else 1.dp,
+                    if (selected) MaterialTheme.colorScheme.onSurface
+                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    CircleShape,
+                )
+        )
+    }
 }
-
