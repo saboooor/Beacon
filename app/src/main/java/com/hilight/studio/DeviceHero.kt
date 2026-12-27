@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.boundsInWindow
@@ -684,11 +685,44 @@ fun HiLightDiscPreview(
     val label = if (active) stringResource(R.string.hero_showing, patternName)
     else stringResource(R.string.hero_array_off)
 
-    Canvas(
-        modifier = modifier.then(tracking).semantics { contentDescription = label },
-    ) {
+    DiscCanvas(modifier.then(tracking), label, bloom) { frame.value }
+}
+
+@Composable
+internal fun MusicDiscPreview(
+    palette: List<Int>,
+    levels: State<Long?>,
+    demo: MusicLook?,
+    modifier: Modifier,
+) {
+    val (onScreen, tracking) = rememberOnScreen()
+    val sample = remember { mutableLongStateOf(0L) }
+    LaunchedEffect(onScreen, demo) {
+        if (onScreen && demo != null) {
+            var last = -1L
+            while (true) withInfiniteAnimationFrameMillis { now ->
+                if (last < 0 || now - last >= PREVIEW_FRAME_MS) {
+                    sample.longValue = demo.levels(sampleBands(now))
+                    last = now
+                }
+            }
+        }
+    }
+    val colors = remember(palette) { palette.toIntArray() }
+    // Read the changing state in the draw phase so the surrounding media card stays still.
+    DiscCanvas(modifier.then(tracking), stringResource(R.string.music_visualizer), null) {
+        if (!onScreen) DARK_FRAME else {
+            val gains = if (demo != null) sample.longValue else levels.value ?: 0L
+            colors.copyOf().also { com.hilight.core.MusicFrame.apply(it, gains) }
+        }
+    }
+}
+
+@Composable
+private fun DiscCanvas(modifier: Modifier, label: String, bloom: State<Float>?, frame: () -> IntArray) {
+    Canvas(modifier = modifier.semantics { contentDescription = label }) {
         val center = Offset(size.width / 2f, size.height / 2f)
         val outerRadius = minOf(size.width, size.height) * 0.42f
-        drawHiLight8LedRing(frame.value, center, outerRadius, bloom.value)
+        drawHiLight8LedRing(frame(), center, outerRadius, bloom?.value ?: 1f)
     }
 }

@@ -84,6 +84,9 @@ public final class Engine {
     private JSONObject state = new JSONObject();
     private JSONObject alert;
     private long alertId = -1;
+    private long musicSince;
+    private long musicAt = -1;
+    private long musicLevels;
     private long rotationIntervalMs;
     private long rotationFrameMs;
     private long rotationPhaseMs;
@@ -261,6 +264,28 @@ public final class Engine {
 
     public int ledCount() { return lights.ledCount(); }
 
+    /** Only a state document can select music. Late packets cannot arm or renew an alert. */
+    private boolean playingMusic() {
+        return !stopped && alert != null && gate.isAlertHeld() && state.optBoolean("enabled")
+                && alert.optBoolean("visualizer") && "media".equals(alert.optString("source"));
+    }
+
+    boolean wantsMusicLevels() {
+        synchronized (lock) {
+            return playingMusic();
+        }
+    }
+
+    public void setMusicLevels(long id, long elapsedMs, long levels) {
+        synchronized (lock) {
+            if (!playingMusic() || id != alertId || elapsedMs < musicSince || elapsedMs <= musicAt
+                    || !MusicFrame.fresh(elapsedMs, elapsedRealtimeClock.nowMs())) return;
+            musicAt = elapsedMs;
+            musicLevels = levels;
+            if (idleParkable) wakeLocked();
+        }
+    }
+
     /** Replaces the whole state document. Safe to call from any thread. */
     public void setState(String json) {
         JSONObject o;
@@ -279,6 +304,8 @@ public final class Engine {
                     state.optBoolean("privacyOutputEnabled", false);
             boolean enabled = o.optBoolean("enabled", false) ||
                     o.optBoolean("privacyOutputEnabled", false);
+            boolean wasPlayingMusic = playingMusic();
+            long previousAlertId = alertId;
             state = o;
             // A visible-to-dark transition starts one bounded cleanup cycle. Rewritten copies of the
             // same disabled document carry a new receipt revision, but must not mint fresh hardware
@@ -398,6 +425,12 @@ public final class Engine {
                         renderer.reset();
                     }
                 }
+            }
+            // A restored media layer may have the same id after an interruption. Reject any
+            // still-fresh packet left by the previous activation, including on the file bridge.
+            if (!wasPlayingMusic || previousAlertId != alertId || !playingMusic()) {
+                musicSince = elapsedRealtime;
+                musicAt = -1;
             }
             appliedStateRevision = o.optLong("stateRevision", appliedStateRevision);
             maybeAcceptManualBlackClear(o);
@@ -658,6 +691,9 @@ public final class Engine {
                     return;
             }
             int[] frame = renderer.frame(cfg, t, Math.max(1, lights.ledCount()));
+            boolean music = cfg == alert && playingMusic();
+            boolean liveMusic = music && MusicFrame.fresh(musicAt, elapsedRealtime);
+            if (music) MusicFrame.apply(frame, liveMusic ? musicLevels : 0);
             int[] output = protect(frame, elapsedRealtime);
 
             // A threshold-dark trough inside an active animation is not the end of that effect. It
@@ -675,7 +711,7 @@ public final class Engine {
                     if (lights.push(output)) markSettled();
                     return;
                 }
-                if (isTransientAnimationDark(cfg)
+                if ((liveMusic || isTransientAnimationDark(cfg))
                         && !safety.isResting()
                         && (isSameVisibleLayer(cfg) || isStillStartingDark(cfg, elapsedRealtime))) {
                     transientDarkAndRelease(elapsedRealtime);
@@ -690,7 +726,7 @@ public final class Engine {
                     // A look that never animates (Off, or a colour dimmed to nothing) draws this
                     // same dark frame until a new document arrives or its layer ends. Park until
                     // then instead of redrawing it 30 times a second.
-                    if (!isTransientAnimationDark(cfg) && !safety.isResting()) {
+                    if (!liveMusic && !isTransientAnimationDark(cfg) && !safety.isResting()) {
                         idleParkable = idleAfterRelease(privacy, privacyOutputEnabled);
                         parkForMs = gate.msUntilNextChange(elapsedRealtime);
                     }

@@ -139,8 +139,8 @@ again, so a busy engine lock can't freeze the app; output held dark meanwhile is
 same connection answers. An idle, released renderer parks its render loop until a new state, a
 privacy snapshot or stop arrives. The app first peeks at the existing user-service version so it does
 not invoke a mismatched AIDL interface. Before visible/current state replay, the current source
-requires renderer contract 1, implementation revision 17, status schema 6, clear algorithm 1, and
-the composite Shizuku service version (app version code × 100 + revision, 2217 for code 22). A mismatch may receive only a minimal
+requires renderer contract 1, implementation revision 18, status schema 6, clear algorithm 1, and
+the composite Shizuku service version (app version code × 100 + revision, 2218 for code 22). A mismatch may receive only a minimal
 disabled state to hold output dark; it is removed and rebound once, and every other transport remains
 fenced until the rejected binder is confirmed disconnected. If an unexpected second service appears
 while the current one owns output, both get that disabled state; when the second one is confirmed
@@ -232,6 +232,29 @@ whose period doesn't divide the refresh interval don't jump.
 When all layers stop, Beacon blanks and releases the LEDs so Android can use them again.
 For a manual cleanup retry, turn off the main switch and stop independent charging and media
 output first.
+
+### Music visualizer
+
+The existing media layer selects a fixed eight-colour palette. Only a selected, permitted
+visualizer with a renderer or an active preview starts the capture worker. Losing that layer
+releases its source. Style and assignment edits reuse the stream. Repeated position updates
+for the same track and palette do not restart it. The sample supplies synthetic levels.
+
+With audio permission, `MusicCapture` polls the packed FFT from `Visualizer(0)`. It skips DC
+and Nyquist and converts the reported sampling rate from millihertz. A failed read or 2.5
+seconds of initial silence triggers fallback. After a working Android source goes silent,
+Beacon gives it five seconds and switches only if Shizuku is already approved and ready. A
+non-daemon Shizuku user service routes only `USAGE_MEDIA` into a playback submix alongside
+normal output. It checks the remote submix input before starting. Its 1024-sample
+Hann-windowed transform stays in that process. The service
+returns eight levels. This path depends on platform audio policy support and can fail.
+
+Both paths use the same band edges, peak tracking and release. Each frame carries an alert ID,
+elapsed time and eight brightness bytes, LED 1 in the low byte. Shizuku uses a one-way Binder
+call. ADB and root read a 32-byte `music-levels` packet at the existing 100 ms poll interval.
+Matching timestamp bookends guard against partial writes. Frames from another layer, earlier
+activations or the future are ignored. After 400 ms without a fresh frame the renderer goes
+dark. These packets cannot start or extend a layer, bypass dimming or reset safety limits.
 
 ### Face-down gating
 

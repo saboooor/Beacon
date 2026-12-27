@@ -51,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -715,6 +716,21 @@ internal fun LedPaletteEditor(
     onSelect: (Int) -> Unit,
     onChange: (List<Int>) -> Unit,
 ) {
+    LedSelector(colours, editingLed, onSelect = onSelect)
+    ColorPicker(
+        color = colours[editingLed],
+        onColor = { color -> onChange(colours.toMutableList().also { it[editingLed] = color }) },
+        label = stringResource(R.string.style_led_number, editingLed + 1),
+    )
+}
+
+@Composable
+internal fun LedSelector(
+    colours: List<Int>,
+    editingLed: Int,
+    numbered: Boolean = false,
+    onSelect: (Int) -> Unit,
+) {
     // Two rows of four: eight 48 dp targets don't fit one row.
     Column(Modifier.selectableGroup()) {
         colours.chunked(4).forEachIndexed { row, rowColours ->
@@ -725,17 +741,13 @@ internal fun LedPaletteEditor(
                         color = c,
                         selected = i == editingLed,
                         name = stringResource(R.string.style_led_number, i + 1),
+                        number = if (numbered) i + 1 else null,
                         modifier = Modifier.weight(1f),
                     ) { onSelect(i) }
                 }
             }
         }
     }
-    ColorPicker(
-        color = colours[editingLed],
-        onColor = { color -> onChange(colours.toMutableList().also { it[editingLed] = color }) },
-        label = stringResource(R.string.style_led_number, editingLed + 1),
-    )
 }
 
 @Composable
@@ -743,6 +755,7 @@ private fun LedSwatch(
     color: Int,
     selected: Boolean,
     name: String,
+    number: Int?,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -769,7 +782,16 @@ private fun LedSwatch(
                     if (selected) MaterialTheme.colorScheme.onSurface
                     else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                     CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (number != null) {
+                Text(
+                    number.toString(),
+                    color = if (Color(color).luminance() > 0.18f) Color.Black else Color.White,
+                    style = MaterialTheme.typography.labelLarge,
                 )
-        )
+            }
+        }
     }
 }

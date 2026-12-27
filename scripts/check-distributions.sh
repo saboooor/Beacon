@@ -24,6 +24,13 @@ verify_apk() {
   "$analyzer" dex packages "$apk" > "$work/$edition.packages"
   grep -Fq 'com.hilight.core.AdbHelper' "$work/$edition.packages"
   grep -Fq 'com.hilight.studio.HiLightUserService' "$work/$edition.packages"
+  grep -Fq 'com.hilight.studio.ShizukuMusicCapture' "$work/$edition.packages"
+  grep -Fxq android.permission.RECORD_AUDIO "$work/$edition.permissions"
+  grep -Fxq android.permission.MODIFY_AUDIO_SETTINGS "$work/$edition.permissions"
+  if grep -Fxq android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION "$work/$edition.permissions"; then
+    echo "Unexpected screen capture permission in $edition" >&2
+    exit 1
+  fi
   if [[ "$edition" = play ]]; then
     unzip -p "$apk" 'classes*.dex' > "$work/play.dex"
     if LC_ALL=C grep -aFq 'api.github.com/repos/' "$work/play.dex"; then

@@ -587,6 +587,9 @@ class ShizukuBackend(private val ctx: Context) : Backend {
      */
     var onAvailabilityChanged: (() -> Unit)? = null
 
+    // Audio access can be ready even when there is no Shizuku LED renderer on this device.
+    internal var onPermissionGranted: (() -> Unit)? = null
+
     /**
      * Invoked once after the exact tracked service binder dies for normal unbind/removal or a
      * timed-out handoff. The generation and retained status let Store reject a delayed exit from an
@@ -716,8 +719,12 @@ class ShizukuBackend(private val ctx: Context) : Backend {
     }
 
     private val permissionListener =
-        Shizuku.OnRequestPermissionResultListener { _, grantResult ->
-            if (grantResult == PackageManager.PERMISSION_GRANTED) bind() else {
+        Shizuku.OnRequestPermissionResultListener { code, grantResult ->
+            if (code != PERMISSION_REQUEST) return@OnRequestPermissionResultListener
+            if (grantResult == PackageManager.PERMISSION_GRANTED) {
+                onPermissionGranted?.invoke()
+                bind()
+            } else {
                 _state.value = State.NEEDS_PERMISSION
             }
         }
@@ -869,7 +876,10 @@ class ShizukuBackend(private val ctx: Context) : Backend {
             return
         }
         when (shizukuPermission(Shizuku::checkSelfPermission)) {
-            ShizukuPermission.GRANTED -> bind()
+            ShizukuPermission.GRANTED -> {
+                onPermissionGranted?.invoke()
+                bind()
+            }
             ShizukuPermission.DENIED -> runCatching { Shizuku.requestPermission(PERMISSION_REQUEST) }
                 .onFailure { markNotAttached() }
             ShizukuPermission.UNAVAILABLE -> markNotAttached()
@@ -1708,6 +1718,12 @@ class ShizukuBackend(private val ctx: Context) : Backend {
         LatestWinsQueue.pushes.submit(target.asBinder(), json) { doc ->
             runCatching { target.setState(doc) }.onFailure { main.post { onFailure(it) } }
         }
+    }
+
+    /** Called on the capture worker. Never queue or replay a music frame after a disconnect. */
+    internal fun sendMusicLevels(id: Long, elapsedMs: Long, levels: Long) {
+        val target = service ?: return
+        runCatching { target.setMusicLevels(id, elapsedMs, levels) }
     }
 
     override fun push(json: String) {

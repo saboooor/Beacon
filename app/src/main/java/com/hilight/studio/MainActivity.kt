@@ -114,6 +114,7 @@ class MainActivity : ComponentActivity() {
         val store = Store.get(this)
         store.syncForegroundWatcher()
         store.mediaTracker.startListening()
+        store.refreshMusicPermission()
         // The renderer and status file are read on IO first, so resuming never waits on them on
         // the main thread (review 2 #9).
         lifecycleScope.launch {

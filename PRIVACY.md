@@ -12,7 +12,14 @@ developer-operated account, advertising, analytics or remote crash-reporting ser
   call notifications and changes to Do Not Disturb. The notification inspector shows recent
   metadata and decisions in memory. Message bodies stay out of that list and saved history.
 - **Media lighting** uses notification access to read active media sessions and media notifications.
-  It samples colours from available artwork on the phone. It does not record audio.
+  Album colours, track progress and the simulated sample need no audio access.
+- **Music visualizer** is off by default. For live levels, Android requires the permission labelled
+  Microphone (`RECORD_AUDIO`) and audio settings access (`MODIFY_AUDIO_SETTINGS`). Android
+  Visualizer supplies frequency data from the output mix, which may include other sounds during
+  playback. If this fails, an optional Shizuku process can analyse short blocks of media playback
+  in memory and return eight band levels. This requires both the audio grant and Shizuku approval.
+  Neither path opens the microphone, records the screen, saves audio or sends it off the device.
+  Select **Off** in the visualizer or revoke the audio permission to stop live analysis.
 - **Usage access** tells a foreground rule which app is open. Face-down conditions use the phone’s
   position sensors. Android can display an ongoing foreground service notification while those
   features need to monitor changes.
@@ -41,7 +48,10 @@ elsewhere remain at the destination you chose.
 You choose Shizuku, an ADB helper or an existing root manager to control the LEDs. Shizuku
 uses a local Binder connection. ADB and root exchange renderer state and status in the app’s
 external files directory. State can include lighting settings and the package names of enabled
-camera and microphone rules. Only grant privileged access to software and computers you trust.
+camera and microphone rules. During visualization the file connection overwrites one small packet
+of LED brightness values, a session ID and timestamps. Beacon removes it on normal stop. An
+interruption can leave the last packet behind. Only grant privileged access to software and
+computers you trust.
 
 ## Network and sharing
 

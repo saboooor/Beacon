@@ -76,14 +76,14 @@
 
     <!-- Currently playing media colors -->
     <string name="media_card_title">Now playing media</string>
-    <string name="media_card_caption">Extracts vibrant colours from your music\'s album art to illuminate the HiLight ring.</string>
+    <string name="media_card_caption">Light the ring with colours from album art or make it react to the music.</string>
     <string name="media_playing">Playing</string>
     <string name="media_paused">Paused</string>
 
     <string name="media_sync_toggle">Show while playing</string>
-    <string name="media_sync_hint">Show album artwork colours during playback, even with Beacon’s main switch off.</string>
+    <string name="media_sync_hint">Light the ring during playback, even when Beacon’s main switch is off.</string>
     <string name="media_no_playback">No media is currently playing. Play music in any app (Spotify, YouTube Music, etc.) to see its colours here.</string>
-    <string name="media_test_sample">Test with sample music</string>
+    <string name="media_test_sample">Preview sample</string>
     <string name="media_exit_sample">Exit sample</string>
     <string name="media_sample_badge">Sample</string>
 
@@ -94,6 +94,34 @@
     <string name="media_tap_for_optimized">Tap colours to view optimized</string>
     <string name="media_track_progress_toggle">Show track progress</string>
     <string name="media_track_progress_hint">Illuminates all 8 LEDs at the start of a song, draining to 0 LEDs at the end.</string>
+
+    <string name="music_visualizer">Music visualizer</string>
+    <string name="music_meter">Meter</string>
+    <string name="music_bands">Bands</string>
+    <string name="music_bass">Bass</string>
+    <string name="music_meter_hint">The louder the music, the further the ring fills clockwise.</string>
+    <string name="music_bass_hint">All eight LEDs pulse together with the bass below 200 Hz.</string>
+    <string name="music_bands_hint">Pick an LED, then choose its frequency range. LED 1 is at the top of the preview. The rest follow clockwise.</string>
+    <string name="music_reset">Reset</string>
+    <string name="music_assignment">LED %1$d · %2$s</string>
+    <string name="music_band_low">Below %1$d Hz</string>
+    <string name="music_band">%1$d–%2$d Hz</string>
+    <string name="music_try_shizuku">Shizuku fallback</string>
+    <string name="music_shizuku_hint">Android Visualizer reads the output mix, including other sounds. If it gives no signal, Shizuku can analyse media playback with your approval. No audio is saved.</string>
+    <string name="music_sample">The sample uses simulated levels. It needs no audio access.</string>
+    <string name="music_sync_required">Turn on Show while playing to react to music.</string>
+    <string name="music_notifications">Allow notification access so Beacon can tell when media is playing.</string>
+    <string name="music_audio_reason">Android calls the required audio permission Microphone. Beacon analyses playback only. It never opens the microphone or records your screen.</string>
+    <string name="music_allow">Allow audio</string>
+    <string name="music_permissions">App settings</string>
+    <string name="music_shizuku_permission">Android gave no signal. Allow Shizuku access to try media playback directly.</string>
+    <string name="music_shizuku_stopped">Android gave no signal. Start Shizuku, reopen Beacon and retry, or turn the visualizer off to show album colours.</string>
+    <string name="music_timed_out">The lighting time limit was reached.</string>
+    <string name="music_unavailable">No playback signal. Retry while music is playing or turn the visualizer off to show album colours.</string>
+    <string name="music_android_live">Using Android Visualizer</string>
+    <string name="music_shizuku_live">Using Shizuku media playback</string>
+    <string name="music_starting">Checking for a playback signal…</string>
+    <string name="music_waiting">Waiting for music to play and the ring to be available.</string>
 
     <string name="style_turn_on">Turn on</string>
     <string name="style_auto_off">Auto-off %1$s</string>

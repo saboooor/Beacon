@@ -28,6 +28,11 @@ const questions = [
       'Check the main switch and notification access. In Settings, open the notification inspector and find the alert. Look for a different rule winning, Do Not Disturb, quiet hours or a screen or face-down condition. An ongoing media notification is handled separately.',
   },
   {
+    title: 'How do I get the music visualizer working?',
+    answer:
+      'In Style, open Now playing media, choose Meter, Bands or Bass and try Preview sample. For live music, enable Show while playing and grant notification and audio access. Android labels the audio permission Microphone. Beacon uses playback only. If the player gives no signal, try the optional Shizuku fallback or switch the visualizer off to keep the album colors.',
+  },
+  {
     title: 'Why do the lights get dimmer?',
     answer:
       'Some patterns fade as they move. In Apps, Notification brightness boost raises the lit parts of an alert. At 100% the brightest LED reaches the rule’s brightness and dark frames stay dark. With safety limits on, sustained light still tapers after ten seconds and the LEDs periodically rest.',

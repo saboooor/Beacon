@@ -3,10 +3,13 @@ Give a conversation a teal wave, an incoming call a pulse, or a favorite album i
 • Pick a color and pattern for an app, chat, sender or keyword. Let pending notifications take turns until you unlock or dismiss them.
 • See why an alert did or didn’t light up. Create a rule straight from the notification inspector.
 • Try gradients and animated patterns, adjust individual LEDs and save presets.
-• Match the colors of the current album cover or show a battery gauge while charging. Get three red blinks when the battery drops to 15%.
+• Match the album cover, fill the ring to the music, pulse it to the bass or assign a frequency range to each LED.
+• Show a battery gauge while charging. Get three red blinks when the battery drops to 15%.
 • Light up while a selected app is open or the camera or microphone is in use. Set quiet hours and choose how long the LEDs stay on.
 
 To control the LEDs, connect through Shizuku, a helper you start with ADB, or a root manager on an already rooted phone. Shizuku and ADB may need to be started again after a reboot. Beacon does not root your phone.
+
+The optional music visualizer uses Android’s Microphone permission to analyze playback on the device. It can try Shizuku if Android gives no signal. Beacon never opens the microphone, records the screen or saves audio.
 
 Notification rules and media lighting use notification access. Rules for an open app use usage access. Matching happens on the phone. You choose when to export rules or presets. Beacon has no ads, analytics or sign-in. Google Play handles app updates and optional one-time or monthly support payments. All lighting features are free.
 

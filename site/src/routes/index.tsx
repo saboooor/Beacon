@@ -51,7 +51,7 @@ const features = [
     short: 'Music',
     icon: AudioLines,
     detail:
-      'Pull a palette from the current album cover as you listen. Keep its original colors or let Beacon pick the most vivid ones.',
+      'Use colors from the album cover. Fill the ring with a volume meter, pulse it to the bass or assign a frequency range to each LED.',
     image: Media,
     alt: 'Album artwork, an extracted color palette and a custom battery gauge in Beacon',
   },

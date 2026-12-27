@@ -20,4 +20,7 @@ interface IHiLightService {
      * if one remains, takeover fails closed instead of trusting or terminating the other identity.
      */
     boolean stopAdbRenderers(int expectedPid, String expectedRendererInstanceId) = 4;
+
+    /** Eight brightness bytes for an already active media layer. Cannot start a light. */
+    oneway void setMusicLevels(long id, long elapsedMs, long levels) = 5;
 }

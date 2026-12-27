@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -52,9 +53,11 @@ fun MediaCard(store: Store) {
     val currentMedia by store.mediaTracker.currentMedia.collectAsStateWithLifecycle()
     val mediaSyncEnabled by store.mediaSyncEnabled.collectAsStateWithLifecycle()
     val mediaTrackProgressEnabled by store.mediaTrackProgressEnabled.collectAsStateWithLifecycle()
+    val music by store.musicLook.collectAsStateWithLifecycle()
+    val visualizing = music.style != MusicStyle.OFF
     val isSample = store.mediaTracker.isSampleMode()
 
-    var tick by remember { mutableStateOf(0L) }
+    var tick by remember { mutableLongStateOf(0L) }
     LaunchedEffect(currentMedia?.isPlaying) {
         if (currentMedia?.isPlaying == true) {
             while (true) {
@@ -82,7 +85,7 @@ fun MediaCard(store: Store) {
             var showRawColors by remember { mutableStateOf(false) }
             val displayColors = if (showRawColors) media.rawColors else media.colors
 
-            val isProgressMode = mediaTrackProgressEnabled && media.durationMs > 0L
+            val isProgressMode = !visualizing && mediaTrackProgressEnabled && media.durationMs > 0L
             val currentProgress = if (tick >= 0) media.progress else 0f
             val previewColors = if (isProgressMode) {
                 Store.computeMediaProgressPerLed(currentProgress, displayColors)
@@ -165,12 +168,23 @@ fun MediaCard(store: Store) {
                 }
 
                 // 8-LED Preview Disc
-                HiLightDiscPreview(
-                    pattern = Pattern.CUSTOM,
-                    cfg = previewAmbient,
-                    active = true,
-                    modifier = Modifier.size(50.dp),
-                )
+                val levels = if (visualizing) store.musicVisualizer.levels.collectAsStateWithLifecycle() else null
+                val status by store.musicVisualizer.status.collectAsStateWithLifecycle()
+                if (levels != null && (isSample || status != MusicStatus.IDLE)) {
+                    MusicDiscPreview(
+                        palette = displayColors,
+                        levels = levels,
+                        demo = music.takeIf { isSample && !mediaSyncEnabled },
+                        modifier = Modifier.size(64.dp),
+                    )
+                } else {
+                    HiLightDiscPreview(
+                        pattern = Pattern.CUSTOM,
+                        cfg = previewAmbient,
+                        active = true,
+                        modifier = Modifier.size(50.dp),
+                    )
+                }
             }
 
             Spacer(Modifier.height(8.dp))
@@ -239,14 +253,19 @@ fun MediaCard(store: Store) {
         }
         Caption(stringResource(R.string.media_sync_hint))
 
-        // Track Progress Ring Toggle
-        ToggleRow(
-            stringResource(R.string.media_track_progress_toggle),
-            mediaTrackProgressEnabled,
-        ) {
-            store.setMediaTrackProgressEnabled(it)
+        MusicLookControls(music, currentMedia?.colors, store::setMusicLook)
+        if (visualizing) {
+            MusicAccessControls(store, isSample, mediaSyncEnabled)
+        } else {
+            // Keep the saved track-progress preference while a visualizer owns the ring.
+            ToggleRow(
+                stringResource(R.string.media_track_progress_toggle),
+                mediaTrackProgressEnabled,
+            ) {
+                store.setMediaTrackProgressEnabled(it)
+            }
+            Caption(stringResource(R.string.media_track_progress_hint))
         }
-        Caption(stringResource(R.string.media_track_progress_hint))
 
         // Sample music button for easy testing & demo
         OutlinedButton(
