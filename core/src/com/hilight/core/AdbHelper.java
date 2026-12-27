@@ -18,6 +18,9 @@ import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.json.JSONObject;
 
@@ -27,7 +30,7 @@ import org.json.JSONObject;
  * This class ships inside the APK, so it can be started straight out of the installed app with no
  * file to push:
  *
- *   adb shell "CLASSPATH=$(pm path com.hilight.studio | head -1 | cut -d: -f2) \
+ *   adb shell "CLASSPATH=$(pm path ca.saboor.beacon | head -1 | cut -d: -f2) \
  *              app_process / com.hilight.core.AdbHelper \
  *              --instance adb-$(cat /proc/sys/kernel/random/uuid)"
  *
@@ -78,6 +81,8 @@ public final class AdbHelper {
                         config.instanceId,
                         config.exclusive).run();
             }
+            // run() returns only after a stop request or an uninstall, and a finished Engine.stop().
+            System.exit(0);
         } catch (Throwable t) {
             t.printStackTrace();
             System.exit(1);
@@ -255,27 +260,136 @@ public final class AdbHelper {
         this.allowInitialUnscopedVisible = allowInitialUnscopedVisible;
     }
 
+    /**
+     * Notices that the app was uninstalled for the user who started this renderer, so it does not
+     * keep the LEDs until a reboot.
+     *
+     * A missing APK or bridge folder is only a reason to ask Android, never the answer: an update
+     * moves the APK, clearing storage removes the folder, and an app removed from one profile leaves
+     * the APK another profile still uses. The renderer stops only after Android has said several
+     * times in a row that this user no longer has the package. No answer counts as still installed.
+     */
+    static final class UninstallWatch {
+        interface PackageQuery {
+            /** Whether {@code pkg} is installed for the user, or null when Android gave no clear answer. */
+            Boolean installed(int userId, String pkg);
+        }
+
+        /** Checks a path must stay missing before Android is asked: shared storage can blink. */
+        static final int GRACE_CHECKS = 10;
+        static final int CONFIRMATIONS = 3;
+        /** Checks to wait after an answer other than "not installed". */
+        static final int RECHECK = 60;
+        private static final Pattern BRIDGE_DIR =
+                Pattern.compile(".*/(\\d+)/Android/data/([A-Za-z0-9._]+)/files(/.*)?");
+
+        private final File apk;
+        private final File bridgeDir;
+        private final PackageQuery query;
+        private final int userId;
+        private final String pkg;
+        private int wait = GRACE_CHECKS;
+        private int confirmed;
+
+        UninstallWatch(String classPath, File bridgeDir, PackageQuery query) {
+            apk = classPath == null || classPath.isEmpty() ? null : new File(classPath);
+            this.bridgeDir = bridgeDir;
+            this.query = query;
+            Matcher owner = BRIDGE_DIR.matcher(bridgeDir.getPath());
+            boolean known = owner.matches();
+            userId = known ? Integer.parseInt(owner.group(1)) : -1;
+            pkg = known ? owner.group(2) : null;
+        }
+
+        /** Call once per status tick. True once the app is gone for good. */
+        boolean uninstalled() {
+            if (pkg == null) return false;
+            if (bridgeDir.exists() && (apk == null || apk.exists())) {
+                wait = GRACE_CHECKS;
+                confirmed = 0;
+                return false;
+            }
+            if (--wait > 0) return false;
+            if (Boolean.FALSE.equals(query.installed(userId, pkg))) {
+                wait = 1;
+                return ++confirmed >= CONFIRMATIONS;
+            }
+            wait = RECHECK;
+            confirmed = 0;
+            return false;
+        }
+
+        /** Asks the package service through its shell command, which works for ADB and root alike. */
+        static Boolean askAndroid(int userId, String pkg) {
+            Process process = null;
+            try {
+                process = new ProcessBuilder("/system/bin/cmd", "package", "list", "packages",
+                        "--user", Integer.toString(userId), pkg).redirectErrorStream(true).start();
+                process.getOutputStream().close();
+                if (!process.waitFor(2, TimeUnit.SECONDS)) return null;
+                String output = new String(
+                        process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+                return listed(process.exitValue(), output, pkg);
+            } catch (IOException | RuntimeException e) {
+                return null;
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return null;
+            } finally {
+                if (process != null) process.destroyForcibly();
+            }
+        }
+
+        /** The command also lists packages whose name only contains {@code pkg}; anything else is an error. */
+        static Boolean listed(int exitCode, String output, String pkg) {
+            if (exitCode != 0) return null;
+            boolean found = false;
+            for (String line : output.split("\n")) {
+                String entry = line.trim();
+                if (entry.isEmpty()) continue;
+                if (!entry.startsWith("package:")) return null;
+                found |= entry.equals("package:" + pkg);
+            }
+            return found;
+        }
+    }
+
     private void run() throws Exception {
+        // ART runs this hook for System.exit, not for SIGTERM. Stoppers use StopRequest instead.
         Thread shutdownHook = new Thread(this::stopEngineOnce, "hilight-shutdown");
         Runtime runtime = Runtime.getRuntime();
         runtime.addShutdownHook(shutdownHook);
+        StopRequest.Target stopRequest = StopRequest.own();
+        // Keeps a request made while this helper was starting (review 2 #10).
+        StopRequest.clearIfStale(stopRequest);
         try {
             engine.start();
             Log.i("watching bridge as " + owner);
             long lastStatus = 0;
+            UninstallWatch uninstall = new UninstallWatch(System.getenv("CLASSPATH"),
+                    stateFile.getParentFile(), UninstallWatch::askAndroid);
             while (true) {
+                if (StopRequest.pendingForThisProcess(stopRequest)) {
+                    Log.i("stop requested — cleaning up the LEDs before exit");
+                    StopRequest.clear(stopRequest);
+                    return;
+                }
                 // Wall-clock corrections must not suspend heartbeats until the old time catches up.
                 long now = SystemClock.elapsedRealtime();
                 reloadIfChanged();
                 if (now - lastStatus >= STATUS_MS) {
                     lastStatus = now;
                     writeStatus(now);
+                    if (uninstall.uninstalled()) {
+                        Log.i("app uninstalled — cleaning up the LEDs before exit");
+                        return;
+                    }
                 }
                 Thread.sleep(POLL_MS);
             }
         } finally {
-            // SIGTERM runs the hook; unexpected loop failures come through finally. Either path must
-            // blank and close exactly once before app_process exits.
+            // A stop request, an uninstall and unexpected loop failures come through finally;
+            // System.exit runs the hook. Every path must blank and close exactly once before app_process exits.
             stopEngineOnce();
             try {
                 runtime.removeShutdownHook(shutdownHook);
