@@ -604,9 +604,15 @@ class Store private constructor(private val app: Context) {
     )
     internal val musicLook = _musicLook.asStateFlow()
     private val rendererRoute = MutableStateFlow<Transport?>(null)
+    private var visualizingMusic = false
     internal val musicVisualizer = MusicVisualizer(
         app, { _musicLook.value }, rendererRoute, shizuku::sendMusicLevels,
-    )
+    ) { active ->
+        if (visualizingMusic != active) {
+            visualizingMusic = active
+            syncForegroundWatcher()
+        }
+    }
 
     private val _isCharging = MutableStateFlow(false)
     val isCharging: StateFlow<Boolean> = _isCharging.asStateFlow()
@@ -1170,11 +1176,12 @@ class Store private constructor(private val app: Context) {
         HiLightTile.refresh(app)
     }
 
-    /** One authoritative plan for the shared foreground-app / face-down watcher service. */
+    /** One authoritative plan for the shared service, including independent media output. */
     internal fun foregroundWatchPlan(): ForegroundWatchPlan = ForegroundWatchPolicy.plan(
         enabled = _enabled.value,
         rules = _rules.value,
         globalFaceDownOnly = _faceDownOnly.value,
+        visualizeMusic = visualizingMusic,
     )
 
     // Pick this up on the next alert or rotation. Dragging must not restart an animation or timer.
@@ -1194,7 +1201,7 @@ class Store private constructor(private val app: Context) {
         }
     }
 
-    /** Restores or stops the service to match saved rules and the master switch. */
+    /** Restores or stops the service to match saved rules and active music output. */
     fun syncForegroundWatcher() {
         val plan = foregroundWatchPlan()
         when (ForegroundWatcher.syncRunning(app, plan)) {

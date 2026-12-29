@@ -95,14 +95,14 @@
             </intent-filter>
         </service>
 
-        <!-- "While app is open" triggers -->
+        <!-- App rules, face-down detection and live music lighting -->
         <service
             android:name=".ForegroundWatcher"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Monitors foreground apps and phone orientation for user-configured HiLight rules" />
+                android:value="Monitors apps and phone orientation for lighting rules and keeps the rear LEDs in sync with music while the screen is off" />
         </service>
     </application>
 </manifest>

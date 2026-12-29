@@ -112,6 +112,7 @@
     <string name="service_watcher_text">点灯ルールのあるアプリを監視中</string>
     <string name="service_watcher_text_face_down">端末が伏せられているか監視中</string>
     <string name="service_watcher_text_both">アプリと端末の向きを監視中</string>
+    <string name="service_watcher_text_music">画面がオフのときも音楽に合わせてライトを点灯中</string>
 
     <!-- "Show titles" -->
     <string name="inspector_show_titles">タイトルを表示</string>

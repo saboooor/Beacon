@@ -31,8 +31,10 @@ The upstream project’s release record and approvals belong to HiLight Studio.
    after the conditions that need it are disabled. A delayed background job would miss changes of
    app or orientation. Record this flow on an authorized device for the service declaration.
 5. In Style, try the silent visualizer sample with audio access denied. Show the playback
-   disclosure, grant Android’s Microphone permission for live levels and check that turning the
-   visualizer off stops analysis. Review the optional Shizuku fallback and both audio permissions
+   disclosure and grant Android’s Microphone permission for live levels. With a renderer connected,
+   show the shared service notification, the lights following playback with the screen off and the
+   service stopping on pause. Verify that turning the visualizer off stops analysis.
+   Review the optional Shizuku fallback and both audio permissions
    alongside the privacy and data safety disclosures.
 6. Confirm local deletion of remembered chats, rule export and import, and stop the lights.
    Check continuous charging and media separately because they can remain active with the main switch off.

@@ -19,6 +19,8 @@ developer-operated account, advertising, analytics or remote crash-reporting ser
   playback. If this fails, an optional Shizuku process can analyse short blocks of media playback
   in memory and return eight band levels. This requires both the audio grant and Shizuku approval.
   Neither path opens the microphone, records the screen, saves audio or sends it off the device.
+  While driving the LEDs, the visualizer shares Beacon’s foreground service. Its status
+  notification contains no track information.
   Select **Off** in the visualizer or revoke the audio permission to stop live analysis.
 - **Usage access** tells a foreground rule which app is open. Face-down conditions use the phone’s
   position sensors. Android can display an ongoing foreground service notification while those

@@ -2,8 +2,10 @@ package com.hilight.studio
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MusicRequestTest {
@@ -26,6 +28,15 @@ class MusicRequestTest {
         assertNull(request(inputs.copy(guards = GuardState(screenOffOnly = true, screenOn = true))))
         assertNull(request(inputs.copy(guards = GuardState(powerSaveMode = true))))
         assertEquals(request(inputs), request(inputs.copy(alert = JSONObject(), alertUntilElapsed = 900)))
+    }
+
+    @Test fun onlyLiveOutputKeepsTheServiceRunning() {
+        assertTrue(needsMusicService(MusicStatus.STARTING, Transport.ADB))
+        assertTrue(needsMusicService(MusicStatus.ANDROID, Transport.ROOT))
+        assertFalse(needsMusicService(MusicStatus.ANDROID, null)) // On-screen preview only.
+        assertFalse(needsMusicService(MusicStatus.SAMPLE, Transport.SHIZUKU))
+        assertFalse(needsMusicService(MusicStatus.TIMED_OUT, Transport.SHIZUKU))
+        assertFalse(needsMusicService(MusicStatus.UNAVAILABLE, Transport.ADB))
     }
 
     @Test fun simulationAndSafetyOptionsPropagateToTheWorker() {

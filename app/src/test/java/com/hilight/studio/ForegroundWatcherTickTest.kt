@@ -1,11 +1,16 @@
 package com.hilight.studio
 
+import android.app.Application
+import android.app.Notification
+import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
 import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -57,6 +62,35 @@ class ForegroundWatcherTickTest {
     fun setUp() {
         Fixtures.resetSingleton()
         context.getSharedPreferences("hilight", Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
+    @Test
+    fun `live music runs independently and hands the service back to saved rules`() {
+        val app = shadowOf(ApplicationProvider.getApplicationContext<Application>())
+        val rule = AppRule("player", "Player", trigger = Trigger.FOREGROUND)
+        fun start(live: Boolean, status: MusicStatus): Intent {
+            val plan = ForegroundWatchPolicy.plan(
+                live, listOf(rule), globalFaceDownOnly = false,
+                visualizeMusic = needsMusicService(status, Transport.SHIZUKU),
+            )
+            ForegroundWatcher.syncRunning(context, plan)
+            return app.nextStartedService
+        }
+        val music = start(false, MusicStatus.SHIZUKU)
+        val controller = Robolectric.buildService(ForegroundWatcher::class.java, music).create()
+        val watcher = controller.get()
+        fun title() = shadowOf(watcher).lastForegroundNotification.extras.getString(Notification.EXTRA_TITLE)
+        try {
+            assertEquals(Service.START_NOT_STICKY, watcher.onStartCommand(music, 0, 1))
+            assertEquals(context.getString(R.string.music_visualizer), title())
+            assertNull(watcher.field<Runnable?>("poll"))
+
+            assertEquals(Service.START_STICKY, watcher.onStartCommand(start(true, MusicStatus.ANDROID), 0, 2))
+            assertEquals(Service.START_STICKY, watcher.onStartCommand(start(true, MusicStatus.IDLE), 0, 3))
+            assertEquals(context.getString(R.string.service_watcher_title), title())
+        } finally {
+            controller.destroy()
+        }
     }
 
     @Test

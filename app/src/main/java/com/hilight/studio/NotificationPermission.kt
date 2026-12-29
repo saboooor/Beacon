@@ -19,7 +19,7 @@ internal enum class PostingFeature {
     /** "Notify when Shizuku stops". */
     SHIZUKU_NOTICE,
 
-    /** The status notification Android requires while HiLight watches the open app or face-down. */
+    /** Shared by foreground rules, face-down detection and live music lighting. */
     BACKGROUND_WATCHER,
 }
 
@@ -31,9 +31,10 @@ internal fun postingFeatures(
     rules: List<AppRule>,
     faceDownOnly: Boolean,
     shizukuNotice: Boolean,
+    visualizeMusic: Boolean = false,
 ): Set<PostingFeature> = buildSet {
     if (shizukuNotice) add(PostingFeature.SHIZUKU_NOTICE)
-    if (ForegroundWatchPolicy.plan(enabled = true, rules, faceDownOnly).shouldRun) {
+    if (ForegroundWatchPolicy.plan(enabled = true, rules, faceDownOnly, visualizeMusic).shouldRun) {
         add(PostingFeature.BACKGROUND_WATCHER)
     }
 }
@@ -77,8 +78,12 @@ internal fun AskWhenNotificationsAreNeeded(store: Store) {
     val rules by store.rules.collectAsStateWithLifecycle()
     val faceDownOnly by store.faceDownOnly.collectAsStateWithLifecycle()
     val shizukuNotice by store.shizukuRecovery.enabled.collectAsStateWithLifecycle()
+    val mediaSync by store.mediaSyncEnabled.collectAsStateWithLifecycle()
+    val music by store.musicLook.collectAsStateWithLifecycle()
     val ask = rememberNotificationRequest()
-    val posting = postingFeatures(rules, faceDownOnly, shizukuNotice)
+    val posting = postingFeatures(
+        rules, faceDownOnly, shizukuNotice, visualizeMusic = mediaSync && music.style != MusicStyle.OFF,
+    )
     var before by remember { mutableStateOf(posting) }
     LaunchedEffect(posting) {
         val added = posting - before

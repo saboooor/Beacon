@@ -245,6 +245,12 @@ visualizer with a renderer or an active preview starts the capture worker. Losin
 releases its source. Style and assignment edits reuse the stream. Repeated position updates
 for the same track and palette do not restart it. The sample supplies synthetic levels.
 
+Android can freeze the notification listener process after screen-off. Both audio paths rely
+on this process to send levels to the renderer. During live capture with a renderer, Beacon
+keeps the process active with the shared `ForegroundWatcher` service. A sample or an on-screen
+preview alone needs no service. Losing the renderer, pausing playback, a capture failure or
+the safety deadline releases the music part of the service without affecting saved rules.
+
 With audio permission, `MusicCapture` polls the packed FFT from `Visualizer(0)`. It skips DC
 and Nyquist and converts the reported sampling rate from millihertz. A failed read or 2.5
 seconds of initial silence triggers fallback. After a working Android source goes silent,
@@ -274,8 +280,8 @@ The two entry points share one persisted **Needs testing — use with care** ack
 gravity or accelerometer sensor is required before a new setting can be enabled; a restored setting
 can always be switched off even if the current phone has no suitable sensor.
 
-`ForegroundWatcher` is the app's existing `specialUse` foreground service. Its work plan now tracks
-foreground apps, phone position, or both, so this feature adds no second service and no new permission.
+`ForegroundWatcher` is the app's `specialUse` foreground service. It handles foreground app
+rules, face-down detection and live music lighting independently.
 The service prefers a wake-up gravity sensor, then a wake-up accelerometer, before falling back to
 non-wake variants. It asks for 1.5 s batched delivery only when the sensor has a hardware FIFO; a
 sensor without one (the Pixel's fused gravity sensor refused batching with BAD_VALUE) gets plain

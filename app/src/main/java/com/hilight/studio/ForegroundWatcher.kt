@@ -18,7 +18,7 @@ import android.os.SystemClock
 import android.util.Log
 
 /**
- * Applies FOREGROUND rules: while a chosen app is on screen, HiLight holds that app's look.
+ * Keeps active app rules, face-down detection and real-time music lighting running.
  *
  * Uses UsageStatsManager event queries (needs Usage access, which the user grants in Settings)
  * because no non-privileged API reports the foreground package directly.
@@ -80,7 +80,6 @@ class ForegroundWatcher : Service() {
                 if (!stopped) store.updateFaceDownSensorState(state, sampleElapsedMs)
             }
         }
-        startForeground(NOTIFICATION_ID, notification(plan))
     }
 
     override fun onDestroy() {
@@ -98,10 +97,15 @@ class ForegroundWatcher : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        applyPlan(
-            intent?.let(::planFromIntent) ?: store.foregroundWatchPlan()
-        )
-        return START_STICKY
+        val next = intent?.let(::planFromIntent) ?: store.foregroundWatchPlan()
+        if (!next.shouldRun) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        applyPlan(next)
+        // Live capture belongs to the current playback session. Only saved rules survive
+        // process death and need this service to restart on its own.
+        return if (next.trackForegroundApps || next.trackFaceDown) START_STICKY else START_NOT_STICKY
     }
 
     private fun applyPlan(next: ForegroundWatchPlan) {
@@ -192,6 +196,7 @@ class ForegroundWatcher : Service() {
         val both = plan.trackForegroundApps && plan.trackFaceDown
         val title = getString(
             when {
+                plan.visualizeMusic -> R.string.music_visualizer
                 both -> R.string.service_watcher_title_both
                 plan.trackFaceDown -> R.string.service_watcher_title_face_down
                 else -> R.string.service_watcher_title
@@ -201,15 +206,17 @@ class ForegroundWatcher : Service() {
             when {
                 both -> R.string.service_watcher_text_both
                 plan.trackFaceDown -> R.string.service_watcher_text_face_down
-                else -> R.string.service_watcher_text
+                plan.trackForegroundApps -> R.string.service_watcher_text
+                else -> R.string.service_watcher_text_music
             }
         )
-        // A tap on an ongoing notice should lead somewhere: Setup, the same as the Shizuku notice.
         val open = PendingIntent.getActivity(
             this,
             NOTIFICATION_ID,
-            Intent(this, MainActivity::class.java).setAction(OPEN_SETUP_ACTION)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            Intent(this, MainActivity::class.java).apply {
+                if (!plan.visualizeMusic) action = OPEN_SETUP_ACTION
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         return Notification.Builder(this, CHANNEL)
@@ -218,6 +225,7 @@ class ForegroundWatcher : Service() {
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setSmallIcon(R.drawable.beacon_logo)
+            .setOnlyAlertOnce(true)
             .setOngoing(true)
             .build()
     }
@@ -227,6 +235,7 @@ class ForegroundWatcher : Service() {
         private const val NOTIFICATION_ID = 1
         private const val EXTRA_FOREGROUND = "trackForegroundApps"
         private const val EXTRA_FACE_DOWN = "trackFaceDown"
+        private const val EXTRA_MUSIC = "visualizeMusic"
         private const val POLL_MS = 1000L
         private const val QUERY_OVERLAP_MS = 2_000L
         private const val BOOTSTRAP_LOOKBACK_MS = 24 * 60 * 60_000L
@@ -236,6 +245,7 @@ class ForegroundWatcher : Service() {
             val intent = Intent(ctx, ForegroundWatcher::class.java)
                 .putExtra(EXTRA_FOREGROUND, plan.trackForegroundApps)
                 .putExtra(EXTRA_FACE_DOWN, plan.trackFaceDown)
+                .putExtra(EXTRA_MUSIC, plan.visualizeMusic)
             return runCatching {
                 if (plan.shouldRun) {
                     ctx.startForegroundService(intent)
@@ -252,6 +262,7 @@ class ForegroundWatcher : Service() {
         private fun planFromIntent(intent: Intent): ForegroundWatchPlan = ForegroundWatchPlan(
             trackForegroundApps = intent.getBooleanExtra(EXTRA_FOREGROUND, false),
             trackFaceDown = intent.getBooleanExtra(EXTRA_FACE_DOWN, false),
+            visualizeMusic = intent.getBooleanExtra(EXTRA_MUSIC, false),
         )
 
         fun hasFaceDownSensor(ctx: Context): Boolean = FaceDownSensorTracker.hasSensor(ctx)

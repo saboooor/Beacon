@@ -116,6 +116,10 @@ If that fails or starts silent, Beacon can try media playback through Shizuku wi
 You can turn that fallback off separately. Neither path opens the microphone or records the screen.
 Some players or output devices may provide no signal. The card shows the active source or a retry.
 
+While the visualizer drives the rear LEDs, Beacon uses a foreground service to keep the lights
+in sync with the screen off. Android may show a quiet **Music visualizer** notification. Pausing
+playback or choosing **Off** ends this work. Your existing safety limits still apply.
+
 ### Persistent notifications
 
 Enable **Stay on until dismissed** to let pending notifications take turns. The rotation hands

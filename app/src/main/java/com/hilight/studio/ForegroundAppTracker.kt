@@ -37,8 +37,9 @@ internal data class ForegroundMatch(val pkg: String, val rule: AppRule)
 internal data class ForegroundWatchPlan(
     val trackForegroundApps: Boolean,
     val trackFaceDown: Boolean,
+    val visualizeMusic: Boolean = false,
 ) {
-    val shouldRun: Boolean get() = trackForegroundApps || trackFaceDown
+    val shouldRun: Boolean get() = trackForegroundApps || trackFaceDown || visualizeMusic
 }
 
 /** Pure start/stop and work policy shared by restoration and rule updates. */
@@ -47,6 +48,7 @@ internal object ForegroundWatchPolicy {
         enabled: Boolean,
         rules: List<AppRule>,
         globalFaceDownOnly: Boolean,
+        visualizeMusic: Boolean = false,
     ): ForegroundWatchPlan = ForegroundWatchPlan(
         trackForegroundApps = enabled && rules.any {
             it.enabled && it.trigger == Trigger.FOREGROUND
@@ -54,5 +56,7 @@ internal object ForegroundWatchPolicy {
         trackFaceDown = enabled && (globalFaceDownOnly || rules.any {
             it.enabled && it.trigger == Trigger.NOTIFICATION && it.onlyWhenFaceDown
         }),
+        // Like the media layer itself, real-time music output is independent of Live.
+        visualizeMusic = visualizeMusic,
     )
 }

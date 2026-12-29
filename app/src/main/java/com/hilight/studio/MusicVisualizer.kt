@@ -51,6 +51,13 @@ internal fun OutputPlan.musicRequest(sample: Boolean, allowShizuku: Boolean): Mu
     )
 }
 
+/** Only real playback feeding a connected renderer needs frames when the screen is off. */
+internal fun needsMusicService(status: MusicStatus, route: Transport?): Boolean =
+    route != null && route != Transport.AUTO && when (status) {
+        MusicStatus.STARTING, MusicStatus.ANDROID, MusicStatus.SHIZUKU -> true
+        else -> false
+    }
+
 /** A silent demonstration that exercises the same LED mapping without opening either audio source. */
 internal fun sampleBands(timeMs: Long): FloatArray = FloatArray(LED_COUNT) { index ->
     val wave = (0.5 + 0.5 * cos(timeMs * 0.005 - index * 0.9)).toFloat()
@@ -72,6 +79,7 @@ internal class MusicVisualizer(
     private val look: () -> MusicLook,
     private val transport: StateFlow<Transport?>,
     private val sendBinder: (Long, Long, Long) -> Unit,
+    onOutputChanged: (Boolean) -> Unit,
 ) {
     private val request = MutableStateFlow<MusicRequest?>(null)
     private val _status = MutableStateFlow(MusicStatus.IDLE)
@@ -82,14 +90,22 @@ internal class MusicVisualizer(
     val levels = _levels.asStateFlow()
 
     init {
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        // Android can freeze a bound notification listener while the screen is off. The
+        // app still has to deliver fresh levels even when Shizuku owns the audio source.
+        scope.launch(Dispatchers.Main.immediate) {
+            combine(status, transport, ::needsMusicService).collect(onOutputChanged)
+        }
+        scope.launch {
             // No capture in the background when neither a renderer nor a live preview can use it.
             combine(request, transport, _levels.subscriptionCount) { next, route, previews ->
                 next?.takeIf { route != null || previews > 0 }
             }.distinctUntilChanged().collectLatest { next ->
                 _levels.value = null
-                _status.value = MusicStatus.IDLE
-                if (next != null) {
+                // Going idle between two tracks would restart the foreground service.
+                if (next == null) {
+                    _status.value = MusicStatus.IDLE
+                } else {
                     try {
                         run(next)
                     } catch (cancelled: CancellationException) {

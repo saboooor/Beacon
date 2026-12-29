@@ -67,6 +67,7 @@ class SetupChecksTest {
             postingFeatures(rules.toList(), faceDown, notice)
         assertEquals(setOf(PostingFeature.SHIZUKU_NOTICE), of(notice = true))
         assertEquals(watcher, of(faceDown = true))
+        assertEquals(watcher, postingFeatures(emptyList(), false, false, visualizeMusic = true))
         assertEquals(watcher, of(ownRule.copy(trigger = Trigger.FOREGROUND)))
         assertEquals(watcher, of(ownRule.copy(onlyWhenFaceDown = true)))
         assertTrue(of(ownRule.copy(onlyWhenFaceDown = true, enabled = false)).isEmpty())
