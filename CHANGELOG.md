@@ -8,6 +8,12 @@
 - Choose a sound range by name and set each visualizer light to follow an album swatch or
   keep a custom colour across tracks.
 - Preview Apps rules in the phone’s eight-LED ring layout, with a larger view while editing.
+- Keep exact durations, warning steps and custom colour drafts open through a screen rotation.
+  Flag malformed hex colours before saving them.
+- Keep colour swatches easy to tap on narrow screens. Adjust the custom colour box with arrow
+  keys or TalkBack actions in English and Japanese.
+- Show still pattern and music previews when Android’s **Remove animations** setting is on.
+  Still previews now catch short pulses and show the full range of slow meters.
 - Keep Beacon’s GitHub package and updater. Add a separate Play build with flexible updates,
   optional support, and no billing dependency in the GitHub APK.
 - Use the notification inspector to understand a decision and create an app rule. Fix reconnect

@@ -17,18 +17,21 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -419,6 +422,12 @@ private fun DrawScope.drawSpill(colors: IntArray, left: Float, top: Float, phone
     )
 }
 
+// Manual frame loops do not honour Compose's animation scale on their own. Read its observable
+// value in composition so changing Remove animations also stops or resumes an open preview.
+@Composable
+private fun previewMotionEnabled(): Boolean =
+    rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor != 0f
+
 /**
  * Drives previews at the hardware's own frame rate using the shared pattern maths, so what is on
  * screen matches what the LEDs are doing.
@@ -431,10 +440,11 @@ fun rememberLedFrame(
     animate: Boolean = true,
 ): State<IntArray> {
     val frame = remember { mutableStateOf(DARK_FRAME) }
+    val moving = animate && previewMotionEnabled()
     // The frame clock is monotonic and pauses while the app is stopped, so the loop neither runs in
     // the background (C-17) nor sees time step backwards and draw corrupt colours (N-20). Callers
     // read the state while drawing, so each frame redraws without recomposing.
-    LaunchedEffect(pattern, cfg, active, animate) {
+    LaunchedEffect(pattern, cfg, active, moving) {
         if (!active) {
             frame.value = DARK_FRAME
             return@LaunchedEffect
@@ -445,7 +455,7 @@ fun rememberLedFrame(
             return@LaunchedEffect
         }
         // Not animating right now (FAIL-7): one representative frame, and no frame loop.
-        if (!animate) {
+        if (!moving) {
             frame.value = stillFrame(pattern, cfg)
             return@LaunchedEffect
         }
@@ -466,16 +476,17 @@ fun rememberLedFrame(
 }
 
 /**
- * The brightest of a few seconds of frames, so a still preview of an animated look shows its
- * colours rather than whichever moment of a fade or chase time zero happens to be.
+ * Sample a complete cycle with a fixed amount of work. A fixed 100 ms step repeatedly hit
+ * the dark start of a 100 ms pulse, and four seconds missed the peak of a slow meter.
  */
-internal fun stillFrame(pattern: Pattern, cfg: Ambient): IntArray =
-    (0L..STILL_SAMPLE_SPAN_MS step STILL_SAMPLE_STEP_MS)
-        .map { Renderer.frame(pattern, it, cfg) }
+internal fun stillFrame(pattern: Pattern, cfg: Ambient): IntArray {
+    val spanMs = if (pattern.usesSpeed) cfg.speedMs.coerceAtLeast(60).toLong() else 4_000L
+    return (0..STILL_SAMPLE_STEPS).asSequence()
+        .map { Renderer.frame(pattern, it * spanMs / STILL_SAMPLE_STEPS, cfg) }
         .maxBy { frame -> frame.sumOf { (it shr 16 and 0xFF) + (it shr 8 and 0xFF) + (it and 0xFF) } }
+}
 
-private const val STILL_SAMPLE_SPAN_MS = 4_000L
-private const val STILL_SAMPLE_STEP_MS = 100L
+private const val STILL_SAMPLE_STEPS = 40
 
 /** Light.getMinUpdatePeriodMillis(): the hardware's own frame period. */
 private const val PREVIEW_FRAME_MS = 33L
@@ -740,8 +751,9 @@ private fun rememberDiscFrame(
     showIdlePalette: Boolean,
 ): () -> IntArray {
     val sample = remember { mutableLongStateOf(0L) }
-    LaunchedEffect(onScreen, demo) {
-        if (onScreen && demo != null) {
+    val moving = previewMotionEnabled()
+    LaunchedEffect(onScreen, demo, moving) {
+        if (onScreen && demo != null && moving) {
             var last = -1L
             while (true) withInfiniteAnimationFrameMillis { now ->
                 if (last < 0 || now - last >= PREVIEW_FRAME_MS) {
@@ -752,14 +764,16 @@ private fun rememberDiscFrame(
         }
     }
     val colors = remember(palette) { palette.toIntArray() }
+    val idle = if (showIdlePalette) colors else DARK_FRAME
+    // In reduced motion, only the arrival or loss of a signal matters. Show the eight chosen
+    // colours without redrawing for every gain change or synthesising a sample animation.
+    val hasLevels by remember(levels) { derivedStateOf { levels?.value != null } }
     // Read the changing state in the draw phase so the surrounding media card stays still.
-    return {
+    return frame@{
+        if (!onScreen) return@frame DARK_FRAME
+        if (!moving) return@frame if (demo != null || hasLevels) colors else idle
         val gains = if (demo != null) sample.longValue else levels?.value
-        when {
-            !onScreen -> DARK_FRAME
-            gains == null -> if (showIdlePalette) colors else DARK_FRAME
-            else -> colors.copyOf().also { com.hilight.core.MusicFrame.apply(it, gains) }
-        }
+        if (gains == null) idle else colors.copyOf().also { com.hilight.core.MusicFrame.apply(it, gains) }
     }
 }
 

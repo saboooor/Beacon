@@ -23,6 +23,21 @@ class PreviewFrameTest {
     }
 
     @Test
+    fun `a still preview catches short pulses even at the minimum imported cycle`() {
+        for (pattern in listOf(Pattern.PULSE, Pattern.HEARTBEAT, Pattern.BREATHE)) {
+            val look = Ambient(pattern = pattern, color = palette.first(), brightness = 1f, speedMs = 100)
+            val still = stillFrame(pattern, look)
+            assertTrue("$pattern", still.any { (it shr 16 and 0xFF) > 160 })
+        }
+    }
+
+    @Test
+    fun `a still meter reaches all eight lights at the slow end of the slider`() {
+        val look = Ambient(pattern = Pattern.METER, color = palette.first(), brightness = 1f, speedMs = 8_000)
+        assertArrayEquals(IntArray(LED_COUNT) { look.color }, stillFrame(look.pattern, look))
+    }
+
+    @Test
     fun `a look drawn once is one that never changes`() {
         for (pattern in Pattern.entries) for (rotate in listOf(0, 50, 51, 400)) {
             val look = Ambient(pattern = pattern, perLed = palette.toList(), rotateMs = rotate, speedMs = 1000)

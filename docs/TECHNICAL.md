@@ -322,8 +322,13 @@ bypass covers the preview's own layer only: no ambient window opens or stays ope
 
 Beacon shows the eight emitters in the title bar and in Style. `HiLightDiscPreview` and
 `rememberLedFrame` use the core pattern calculations for on-screen feedback. Long-running previews
-pause off screen and reduced-motion mode uses a still frame. The connection and status controls
-share the main-style deadline. **Light again** starts a fresh timed window.
+pause off screen. Changing Android’s **Remove animations** setting also updates open previews.
+With animations disabled, the preview samples a cycle for a bright still frame. The visualizer
+shows its selected palette during the silent sample or while levels are available. This setting
+affects the on-screen previews only.
+
+The connection and status controls share the main-style deadline. **Light again** starts a fresh
+timed window.
 
 A preview can show the selected look before a transport connects. The renderer reports its own
 state separately. Neither an illustration nor a successful hardware request measures optical output.
