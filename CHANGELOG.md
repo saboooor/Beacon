@@ -16,6 +16,8 @@
   lighting, gradient fades and continuous charging. Pulse the last visible segment of the gauge.
 - Add charging and call styles, automatic battery colours and a low-battery warning at 15%.
 - Retain saved rules during a conflicting import, report differences and keep other additions.
+- Preserve preset order and numbered names on import. Reject damaged rule text and explain
+  when restoring older chat rules would exceed the backup size limit.
 - Recover renderer connections using identity and deadline checks. Add **Light again** to the
   existing three-tab layout and keep camera and microphone timing controls available.
 - Update English and Japanese labels and disclosures.

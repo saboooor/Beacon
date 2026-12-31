@@ -200,6 +200,7 @@
     <string name="rules_backup_privacy">This file includes app names, contact or chat names, chat IDs, and keyword filters saved in your rules. It does not include notification history. Microphone and camera rules are not included. Keep it private. Export this information?</string>
     <string name="rules_backup_exported">Rules exported. Keep the file private.</string>
     <string name="rules_backup_failed">Backup failed; use a valid Beacon rule file under 1 MB.</string>
+    <string name="rules_import_too_large">The combined rules would exceed the 1 MB backup limit. Try a smaller set of rules. Your saved rules are unchanged.</string>
     <plurals name="rules_import_confirm">
         <item quantity="one">Import %1$d rule? Existing rules stay unchanged. Identical rules are skipped, and where a saved rule differs, your saved version is kept. Imported rules keep their enabled state and matching conditions.</item>
         <item quantity="other">Import %1$d rules? Existing rules stay unchanged. Identical rules are skipped, and where a saved rule differs, your saved version is kept. Imported rules keep their enabled state and matching conditions.</item>

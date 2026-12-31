@@ -1600,9 +1600,10 @@ class Store private constructor(private val app: Context) {
      */
     internal fun importRules(imported: List<AppRule>): RuleBackup.MergeResult {
         val merged = RuleBackup.merge(_rules.value, imported)
-        val json = JSONArray().also { a -> merged.rules.forEach { a.put(it.toPrefsJson()) } }
+        if (merged.added == 0) return merged
+        val json = JSONArray().also { a -> merged.storedRules.forEach { a.put(it.toPrefsJson()) } }
         check(prefs.edit().putString("rules", json.toString()).commit()) { "Could not save rules" }
-        _rules.value = merged.rules.map { it.withStableIdentity() }
+        _rules.value = merged.storedRules
         syncForegroundWatcher()
         return merged
     }
@@ -1689,8 +1690,9 @@ class Store private constructor(private val app: Context) {
     /** Validate the complete backup, then keep both looks on a name conflict. */
     fun importPresets(raw: String): Int? = runCatching {
         val incoming = decodePresetBackup(raw)
-        val merged = mergePresets(_presets.value, incoming).sortedBy { it.name.lowercase() }
+        val merged = mergePresets(_presets.value, incoming)
         val added = merged.size - _presets.value.size
+        if (added == 0) return@runCatching 0
         persistPresets(merged)
         _presets.value = merged
         added

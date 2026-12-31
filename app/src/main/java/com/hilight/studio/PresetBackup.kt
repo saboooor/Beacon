@@ -5,6 +5,7 @@ import org.json.JSONTokener
 
 /** Preference reads are tolerant. Imports must never replace a saved look with coerced defaults. */
 internal fun decodePresetBackup(raw: String): List<Preset> {
+    require('\u0000' !in raw)
     val reader = JSONTokener(raw)
     val root = reader.nextValue() as? JSONObject ?: error("Expected a preset document")
     require(reader.nextClean() == '\u0000')
@@ -14,7 +15,7 @@ internal fun decodePresetBackup(raw: String): List<Preset> {
     return List(entries.length()) { index ->
         val entry = entries.getJSONObject(index)
         val name = entry.get("name")
-        require(name is String && name.isNotBlank())
+        require(name is String && name.isNotBlank() && name.isBackupText())
         require(names.add(name)) { "Duplicate preset name" }
         val look = entry.getJSONObject("ambient")
         RuleBackup.validateLook(look)

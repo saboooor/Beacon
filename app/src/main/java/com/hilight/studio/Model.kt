@@ -469,19 +469,30 @@ data class Preset(val name: String, val ambient: Ambient) {
 internal fun nextFreePresetName(taken: Collection<String>, nameOf: (Int) -> String): String =
     (1..taken.size + 1).firstNotNullOfOrNull { n -> nameOf(n).takeUnless { it in taken } } ?: nameOf(1)
 
-/**
- * Adds [incoming] to [saved] without replacing anything: a different look under a used name is kept
- * beside the saved one as "Evening (2)", and a look already saved under its name is skipped.
- */
+private val presetCopySuffix = Regex(""" \((?:[2-9]|[1-9][0-9]+)\)\z""")
+
+/** Keep existing presets in place and reserve every explicit name before numbering conflicts. */
 internal fun mergePresets(saved: List<Preset>, incoming: List<Preset>): List<Preset> {
-    val byName = saved.associateByTo(LinkedHashMap()) { it.name }
-    incoming.forEach { preset ->
-        val name = generateSequence(1) { it + 1 }
-            .map { if (it == 1) preset.name else "${preset.name} ($it)" }
-            .first { candidate -> byName[candidate].let { it == null || it.ambient == preset.ambient } }
-        byName.getOrPut(name) { preset.copy(name = name) }
+    val reserved = incoming.mapTo(hashSetOf()) { it.name }
+    val taken = saved.mapTo(hashSetOf()) { it.name }
+    val known = saved.toMutableSet()
+    // A previous import may have produced "Desk (3)" and the user later deleted "Desk (2)".
+    // Recognise that copy even across the gap, unless the file has its own "Desk (3)".
+    for (preset in saved) {
+        if (preset.name in reserved) continue
+        val suffix = presetCopySuffix.find(preset.name) ?: continue
+        val base = preset.name.take(suffix.range.first)
+        if (base in taken && base in reserved) known += preset.copy(name = base)
     }
-    return byName.values.toList()
+    val additions = incoming.mapNotNull { preset ->
+        if (!known.add(preset)) return@mapNotNull null
+        if (taken.add(preset.name)) return@mapNotNull preset
+        val name = generateSequence(2) { it + 1 }
+            .map { "${preset.name} ($it)" }
+            .first { it !in reserved && taken.add(it) }
+        preset.copy(name = name)
+    }
+    return saved + additions
 }
 
 /** Why the array is being held dark despite the master switch being on. */

@@ -3,6 +3,11 @@ package com.hilight.studio
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
+import java.io.InputStream
+
+/** JSON escapes can produce unpaired surrogates even when the source bytes were valid UTF-8. */
+internal fun String.isBackupText(): Boolean =
+    none { it.isSurrogate() } || Charsets.UTF_8.newEncoder().canEncode(this)
 
 /** Portable rules only. Callers must warn that package names and matching text can be private. */
 internal object RuleBackup {
@@ -18,7 +23,10 @@ internal object RuleBackup {
         val added: Int,
         val skipped: Int,
         val conflicts: List<AppRule> = emptyList(),
-    )
+    ) {
+        // Legacy rules acquire persistent identities when loaded. Measure and save that exact form.
+        val storedRules = rules.map { if (it.stableId == null) it.withStableIdentity() else it }
+    }
 
     fun encode(rules: List<AppRule>): String {
         val text = document(rules)
@@ -45,9 +53,22 @@ internal object RuleBackup {
     fun keywordEdit(current: String, typed: String): String =
         if (typed.length <= MAX_KEYWORD || typed.length < current.length) typed else current
 
+    fun read(input: InputStream): List<AppRule> {
+        val bytes = input.readNBytes(MAX_BYTES + 1)
+        require(bytes.size <= MAX_BYTES) { "Rule backup is larger than 1 MB." }
+        // Replacing damaged bytes with U+FFFD would silently change a chat ID or keyword.
+        val text = try {
+            bytes.decodeToString(throwOnInvalidSequence = true)
+        } catch (failure: CharacterCodingException) {
+            throw IllegalArgumentException("Invalid UTF-8 in rule backup.", failure)
+        }
+        return decode(text)
+    }
+
     fun decode(text: String): List<AppRule> {
         require(fitsInFile(text)) { "Rule backup is larger than 1 MB." }
         try {
+            require('\u0000' !in text) // JSONTokener also uses NUL to signal end of input.
             val reader = JSONTokener(text)
             val root = reader.nextValue() as? JSONObject ?: error("Expected an object")
             require(reader.nextClean() == '\u0000')
@@ -70,6 +91,8 @@ internal object RuleBackup {
     /** The import would leave more than [MAX_RULES] rules; [total] is how many it would make. */
     class TooManyRules(val total: Int) :
         IllegalArgumentException("A maximum of $MAX_RULES rules can be imported.")
+
+    class TooLarge : IllegalArgumentException("The combined rules would be larger than 1 MB.")
 
     /**
      * Atomic, non-destructive import. A rule that already exists is never overwritten: an identical
@@ -95,10 +118,10 @@ internal object RuleBackup {
         }
         val total = existing.size + additions.size
         if (total > MAX_RULES) throw TooManyRules(total)
-        val rules = existing + additions
+        val result = MergeResult(existing + additions, additions.size, skipped, conflicts)
         // Rules that together no longer fit in one file could be imported but never exported again.
-        require(additions.isEmpty() || fitsInFile(document(rules))) { "The rules would be larger than 1 MB." }
-        return MergeResult(rules, additions.size, skipped, conflicts)
+        if (additions.isNotEmpty() && !fitsInFile(document(result.storedRules))) throw TooLarge()
+        return result
     }
 
     /** Ignores identity bookkeeping, the on/off switch and a chat key the app learned by itself. */
@@ -161,7 +184,7 @@ internal object RuleBackup {
 
     private fun string(o: JSONObject, key: String, max: Int): String {
         val value = o.get(key)
-        require(value is String && value.length <= max)
+        require(value is String && value.length <= max && value.isBackupText())
         return value
     }
 

@@ -39,6 +39,24 @@ class PresetImportTest {
     }
 
     @Test
+    fun `pasting a backup appends its names without reordering earlier presets`() {
+        store.savePreset("Zulu")
+        store.savePreset("Afternoon")
+        val before = store.presets.value
+        assertEquals(0, store.importPresets(store.exportPresets()))
+        assertEquals(before, store.presets.value)
+        val incoming = Preset("Desk", Ambient(pattern = Pattern.PULSE))
+        val numbered = incoming.copy(name = "Desk (2)")
+        val file = org.json.JSONObject().put("v", 1)
+            .put("presets", org.json.JSONArray().put(incoming.toJson()).put(numbered.toJson())).toString()
+        val expected = before + incoming.copy(name = "Desk (3)") + numbered
+        assertEquals(2, store.importPresets(file))
+        assertEquals(0, store.importPresets(file))
+        assertEquals(expected, store.presets.value)
+        assertEquals(expected, reloaded())
+    }
+
+    @Test
     fun `a conflict keeps both looks and a repeated paste adds nothing`() {
         val before = store.presets.value
         val incoming = Preset("Desk", Ambient(pattern = Pattern.SOLID, color = 0xFFFF0000.toInt()))

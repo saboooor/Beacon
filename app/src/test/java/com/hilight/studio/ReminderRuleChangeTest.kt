@@ -42,4 +42,48 @@ class ReminderRuleChangeTest {
             assertNull(rig.flashing)
         }
     }
+
+    @Test fun `an ongoing update restores the earlier reminder at its original deadline`() {
+        val rig = ListenerRig(quickReminder, slowReminder)
+        rig.post(1, mail.pkg, "code", 1_000)
+        rig.idle(1_500)
+        rig.post(2, mail.pkg, "plain", 2_000)
+        assertEquals("mail", rig.flashing)
+        rig.idle(3_000)
+        rig.post(2, mail.pkg, "syncing", 3_000, ongoing = true)
+        rig.idle(400)
+        assertNull(rig.flashing)
+        rig.idle(200)
+        assertEquals("code", rig.flashing)
+        assertTrue(rig.alertOwner?.startsWith("reminder:") == true)
+    }
+
+    @Test fun `an update that stops matching releases one overdue reminder without a burst`() {
+        val rig = ListenerRig(quickReminder, slowReminder.copy(keyword = "invoice"))
+        rig.post(1, mail.pkg, "code", 1_000)
+        rig.idle(1_500)
+        rig.post(2, mail.pkg, "invoice", 2_000)
+        assertEquals("mail", rig.flashing)
+        rig.idle(12_000)
+        assertNull(rig.flashing)
+        rig.post(2, mail.pkg, "archived", 3_000)
+        assertEquals("code", rig.flashing)
+        rig.idle(1_500)
+        assertNull(rig.flashing)
+        rig.idle(3_400)
+        assertNull(rig.flashing)
+        rig.idle(200)
+        assertEquals("code", rig.flashing)
+    }
+
+    @Test fun `an alert-once update retiring an older reminder leaves the newest timer alone`() {
+        val rig = ListenerRig(quickReminder, slowReminder.copy(keyword = "invoice"))
+        rig.post(1, mail.pkg, "invoice", 1_000, alertOnce = true)
+        rig.idle(1_500)
+        rig.post(2, mail.pkg, "code", 2_000)
+        rig.idle(4_500)
+        rig.post(1, mail.pkg, "archived", 3_000, alertOnce = true)
+        rig.idle(600)
+        assertEquals("code", rig.flashing)
+    }
 }

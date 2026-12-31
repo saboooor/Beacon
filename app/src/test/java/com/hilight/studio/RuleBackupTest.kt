@@ -133,6 +133,40 @@ class RuleBackupTest {
         rejects { RuleBackup.decode("界".repeat(RuleBackup.MAX_BYTES / 2)) }
     }
 
+    @Test fun `legacy imports account for stable chat identities added by the store`() {
+        val legacy = List(160) { index ->
+            AppRule(pkg = "com.example.chat", label = "Chat", conversationKey = "x".repeat(4000) + index)
+        }
+        val decoded = RuleBackup.decode(RuleBackup.encode(legacy))
+        rejects { RuleBackup.encode(decoded.map { it.withStableIdentity() }) }
+        rejects { RuleBackup.merge(emptyList(), decoded) }
+    }
+
+    @Test fun `invalid text cannot silently change a restored chat filter`() {
+        val text = RuleBackup.encode(listOf(rule))
+        rejects { RuleBackup.decode(text + "\u0000more") }
+        rejects { RuleBackup.decode(text.replace(rule.keyword, "\\ud800")) }
+        rejects { RuleBackup.encode(listOf(rule.copy(keyword = "\udfff"))) }
+    }
+
+    @Test fun `file reads reject damaged UTF-8 but preserve legitimate replacement characters and emoji`() {
+        val named = rule.copy(keyword = "東京 🌙 \uFFFD")
+        val bytes = RuleBackup.encode(listOf(named)).encodeToByteArray()
+        assertEquals(listOf(named), RuleBackup.read(bytes.inputStream()))
+        val damaged = bytes.copyOf()
+        damaged[damaged.indexOf(0xf0.toByte())] = 0xff.toByte()
+        rejects { RuleBackup.read(damaged.inputStream()) }
+    }
+
+    @Test fun `a rule file may fill the byte limit but the reader stops just beyond it`() {
+        val text = RuleBackup.encode(listOf(rule))
+        val full = text.padEnd(RuleBackup.MAX_BYTES).encodeToByteArray()
+        assertEquals(listOf(rule), RuleBackup.read(full.inputStream()))
+        val stream = (full + "   ".encodeToByteArray()).inputStream()
+        rejects { RuleBackup.read(stream) }
+        assertEquals(2, stream.available())
+    }
+
     @Test fun `reject unsafe numbers unknown patterns and coerced booleans`() {
         listOf(
             "durationMs" to -1, "durationMs" to 60_001, "durationMs" to 3000.5,

@@ -180,19 +180,14 @@ fun AppRulesScreen(store: Store) {
         if (uri != null) scope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
-                    val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readNBytes(RuleBackup.MAX_BYTES + 1) }
+                    val decoded = ctx.contentResolver.openInputStream(uri)?.use { RuleBackup.read(it) }
                         ?: error("Could not open the selected file")
-                    require(bytes.size <= RuleBackup.MAX_BYTES)
-                    RuleBackup.decode(bytes.toString(Charsets.UTF_8))
+                    // Check size and count before asking. Store checks again in case rules changed.
+                    RuleBackup.merge(store.rules.value, decoded)
+                    decoded
                 }
-            }.onSuccess { decoded ->
-                // Say so before asking, when the file is valid but would go past the rule limit
-                // (FAIL-3): the confirm used to be followed by the generic "invalid file" message.
-                val tooMany = runCatching { RuleBackup.merge(rules, decoded) }
-                    .exceptionOrNull() as? RuleBackup.TooManyRules
-                if (tooMany != null) backupMessage = tooManyRulesMessage(resources, tooMany)
-                else importedRules = decoded
-            }.onFailure { backupMessage = resources.getString(R.string.rules_backup_failed) }
+            }.onSuccess { importedRules = it }
+                .onFailure { backupMessage = ruleImportFailure(resources, it) }
         }
     }
 
@@ -439,10 +434,7 @@ fun AppRulesScreen(store: Store) {
                     result.conflicts.size,
                     result.conflicts.joinToString(", ") { it.conversationName ?: it.label.ifBlank { it.pkg } },
                 )
-            }.getOrElse {
-                if (it is RuleBackup.TooManyRules) tooManyRulesMessage(resources, it)
-                else resources.getString(R.string.rules_backup_failed)
-            }
+            }.getOrElse { ruleImportFailure(resources, it) }
         }) { Text(stringResource(R.string.rules_import)) } },
         dismissButton = { TextButton(onClick = { importedRules = null }) { Text(stringResource(R.string.common_cancel)) } },
     ) }
@@ -1556,16 +1548,13 @@ private fun ConversationMatchNote(edited: AppRule, stored: AppRule, onForgetKey:
     }
 }
 
-/** The real reason an otherwise valid backup was not imported: the total rule limit. */
-private fun tooManyRulesMessage(
-    resources: android.content.res.Resources,
-    error: RuleBackup.TooManyRules,
-): String = resources.getQuantityString(
-    R.plurals.rules_import_too_many,
-    error.total,
-    error.total,
-    RuleBackup.MAX_RULES,
-)
+internal fun ruleImportFailure(resources: android.content.res.Resources, error: Throwable): String = when (error) {
+    is RuleBackup.TooManyRules -> resources.getQuantityString(
+        R.plurals.rules_import_too_many, error.total, error.total, RuleBackup.MAX_RULES,
+    )
+    is RuleBackup.TooLarge -> resources.getString(R.string.rules_import_too_large)
+    else -> resources.getString(R.string.rules_backup_failed)
+}
 
 /** The text to write for a rules export: the snapshot taken when it was confirmed, else [encodeNow]. */
 internal fun exportSnapshot(pending: String?, encodeNow: () -> String): String = pending ?: encodeNow()

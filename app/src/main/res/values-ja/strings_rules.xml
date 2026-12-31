@@ -298,6 +298,7 @@
     <string name="rules_backup_privacy">このファイルにはルールに保存されたアプリ名、連絡先・チャット名、チャットID、キーワード条件が含まれます。通知履歴は含まれません。マイクとカメラのルールは含まれません。個人情報として保管してください。書き出しますか？</string>
     <string name="rules_backup_exported">ルールを書き出しました。ファイルを安全に保管してください。</string>
     <string name="rules_backup_failed">バックアップに失敗したため、1 MB 以下の有効な Beacon ルールファイルか確認してください。</string>
+    <string name="rules_import_too_large">読み込むとバックアップの上限（1 MB）を超えます。ルールを減らしてから、もう一度お試しください。保存済みのルールは変更されていません。</string>
     <plurals name="rules_import_confirm">
         <item quantity="other">%1$d件のルールを読み込みますか？既存のルールは変更されません。同一のルールはスキップされ、内容が異なる場合は保存済みのルールを残します。有効状態と一致条件も復元されます。</item>
     </plurals>

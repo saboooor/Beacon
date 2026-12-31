@@ -168,7 +168,7 @@ class NotificationTrigger : NotificationListenerService() {
         if (info.isGroupSummary || info.isOngoing) {
             store.dismissNotificationAlert(info.notifKey)
             if (info.isGroupSummary) decided(PeekVerdict.GROUP_SUMMARY)
-            reminders.remove(sbn.key)
+            removeReminder(sbn.key)
             return
         }
         val matched = store.ruleForMessage(info)
@@ -194,12 +194,12 @@ class NotificationTrigger : NotificationListenerService() {
 
         val rule = matched ?: run {
             runCatching { missOutcome(store.rules.value, info)?.let { store.notePeekOutcome(peek, it) } }
-            reminders.remove(sbn.key)
+            removeReminder(sbn.key)
             return
         }
         if (rule.stopWhenUnlocked && !locked()) {
             decided(PeekVerdict.UNLOCKED, rule)
-            reminders.remove(sbn.key)
+            removeReminder(sbn.key)
             store.dismissNotificationAlert(info.notifKey)
             Log.i(TAG, "matched ${info.pkg} but suppressed because phone is unlocked")
             store.noteRuleFired(rule, info)
@@ -209,7 +209,7 @@ class NotificationTrigger : NotificationListenerService() {
         if (rule.repeatWhilePending && !rule.stayUntilDismissed && store.enabled.value && locked()) {
             reminders.posted(sbn.key, rule.id, sbn.postTime, SystemClock.elapsedRealtime(), rule.safeRepeatIntervalMs)
             scheduleTick()
-        } else reminders.remove(sbn.key)
+        } else removeReminder(sbn.key)
 
         // These two guards silence the flash, but the rule did match, and the rules screen shows
         // exactly that: "last matched". Returning before recording it would leave a working rule
@@ -298,16 +298,23 @@ class NotificationTrigger : NotificationListenerService() {
         return NotificationPeek.read(sbn).copy(isSilent = silent)
     }
 
+    /** Only the newest reminder owns the timer. Restore its predecessor's deadline, even if overdue. */
+    private fun removeReminder(key: String) {
+        if (reminders[key] == null) return
+        val wasLatest = reminders.latest()?.key == key
+        reminders.remove(key)
+        if (wasLatest) scheduleTick(minDelayMs = 0L)
+    }
+
     /** An update that does not flash can still match another rule, whose reminder times then count. */
     private fun updateReminder(sbn: StatusBarNotification, winner: AppRule?) {
-        val waiting = reminders[sbn.key] ?: return
-        when {
-            winner == null || !winner.repeatWhilePending || winner.stayUntilDismissed -> reminders.remove(sbn.key)
-            winner.id != waiting.ruleId -> reminders.posted(
-                sbn.key, winner.id, sbn.postTime, SystemClock.elapsedRealtime(), winner.safeRepeatIntervalMs,
-            )
-            else -> return
+        if (winner == null || !winner.repeatWhilePending || winner.stayUntilDismissed) {
+            removeReminder(sbn.key)
+            return
         }
+        val waiting = reminders[sbn.key] ?: return
+        if (winner.id == waiting.ruleId) return
+        reminders.posted(sbn.key, winner.id, sbn.postTime, SystemClock.elapsedRealtime(), winner.safeRepeatIntervalMs)
         scheduleTick()
     }
 
@@ -363,21 +370,19 @@ class NotificationTrigger : NotificationListenerService() {
         if (store.deviceSignals.settings.value.callsEnabled && incoming(sbn)) {
             incomingCalls.add(sbn.key)
         } else if (incomingCalls.remove(sbn.key)) store.cancelOwnedAlert("call:${sbn.key}")
-        if (incomingCalls.isNotEmpty()) scheduleTick(immediate = true)
+        if (incomingCalls.isNotEmpty()) scheduleTick(minDelayMs = 0L)
     }
 
     private val tick = Runnable { reconcileSignals() }
 
-    private fun scheduleTick(immediate: Boolean = false) {
+    private fun scheduleTick(minDelayMs: Long = 2_000L) {
         main.removeCallbacks(tick)
-        if (connected && store.enabled.value && (incomingCalls.isNotEmpty() || reminders.latest() != null)) {
-            val delay = when {
-                immediate -> 0L
-                incomingCalls.isNotEmpty() -> 2_000L
-                else -> ((reminders.latest()?.dueAtMs ?: 0L) - SystemClock.elapsedRealtime()).coerceIn(2_000L, 60_000L)
-            }
-            main.postDelayed(tick, delay)
+        if (!connected || !store.enabled.value) return
+        val delay = if (incomingCalls.isNotEmpty()) minDelayMs else {
+            val next = reminders.latest() ?: return
+            (next.dueAtMs - SystemClock.elapsedRealtime()).coerceIn(minDelayMs, 60_000L)
         }
+        main.postDelayed(tick, delay)
     }
 
     private fun clearSignals() {

@@ -58,6 +58,8 @@ class PresetBackupTest {
     @Test fun `future versions and trailing documents fail and empty backups remain valid`() {
         rejects(JSONObject(backup()).put("v", 2).toString())
         rejects(backup() + "{}")
+        rejects(backup() + "\u0000more")
+        rejects(backup(custom.toJson()).replace(custom.name, "\\udfff"))
         assertEquals(emptyList<Preset>(), decodePresetBackup(backup()))
     }
 }
