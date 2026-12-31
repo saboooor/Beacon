@@ -75,6 +75,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -712,6 +714,16 @@ class SliderDrag {
 @Composable
 fun rememberSliderDrag(): SliderDrag = remember { SliderDrag() }
 
+/**
+ * Limit what crosses Android's saved-state transaction on recreation. Keep a large paste in
+ * memory while editing, but never restore a truncated prefix as if it were valid input.
+ */
+internal const val MAX_SAVED_TEXT_CHARS = 16_384
+internal val BoundedTextSaver = Saver<String, String>(
+    save = { if (it.length <= MAX_SAVED_TEXT_CHARS) it else "" },
+    restore = { it },
+)
+
 /** Slider with the value shown in a tonal badge that animates as it changes. */
 @Composable
 fun PixelSlider(
@@ -727,7 +739,7 @@ fun PixelSlider(
     // resources now that they have to be translated.
     format: @Composable (Float) -> String = { "%.0f".format(it) },
 ) {
-    var typing by remember { mutableStateOf(false) }
+    var typing by rememberSaveable { mutableStateOf(false) }
     val drag = rememberSliderDrag()
     val shownValue = drag.shown(value)
     val shownText = format(shownValue)
@@ -752,6 +764,7 @@ fun PixelSlider(
                     Modifier
                         .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(CircleShape)
+                        .semantics { contentDescription = "$label, $shownText" }
                         .clickable(
                             onClickLabel = editSecondsLabel,
                             role = Role.Button,
@@ -805,7 +818,7 @@ fun PixelSlider(
     }
 
     if (typing) {
-        var text by remember { mutableStateOf(secondsText(value)) }
+        var text by rememberSaveable(stateSaver = BoundedTextSaver) { mutableStateOf(secondsText(value)) }
         val typedMs = parseDurationSeconds(
             text = text,
             minMs = range.start.toInt(),
@@ -951,7 +964,7 @@ fun DoubleConfirm(
     onConfirmed: () -> Unit,
     onCancelled: () -> Unit,
 ) {
-    var step by remember { mutableIntStateOf(1) }
+    var step by rememberSaveable { mutableIntStateOf(1) }
     val title = if (step == 1) firstTitle else secondTitle
     val body = if (step == 1) firstBody else secondBody
 
@@ -990,8 +1003,8 @@ fun GatedDurationSlider(
     warnSecond: Pair<String, String>,
     onChange: (Int) -> Unit,
 ) {
-    var unlocked by remember { mutableStateOf(valueMs > safeMaxMs) }
-    var asking by remember { mutableStateOf(false) }
+    var unlocked by rememberSaveable(safeMaxMs, extendedMaxMs) { mutableStateOf(valueMs > safeMaxMs) }
+    var asking by rememberSaveable(safeMaxMs, extendedMaxMs) { mutableStateOf(false) }
 
     // Loading a saved long duration must expose its full range, but moving back below the warning
     // threshold must not revoke consent or collapse the slider in the middle of a drag.

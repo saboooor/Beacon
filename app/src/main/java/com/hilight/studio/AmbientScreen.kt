@@ -40,7 +40,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -276,18 +275,6 @@ private fun FillAllButtons(store: Store, selectedColour: Int) {
         ) { ButtonLabel(stringResource(R.string.style_this_colour)) }
     }
 }
-
-/**
- * Text typed or pasted into Style's dialogs is kept across recreation only while it is small. Saved
- * state goes through Android's binder transaction (about 1 MB for the whole activity), so a very large
- * paste saved as it is would crash the app with TransactionTooLargeException when it goes to the
- * background. An export of every preset is a few KB; a larger text stays in memory while the app runs.
- */
-internal const val MAX_SAVED_TEXT_CHARS = 16_384
-internal val BoundedTextSaver = Saver<String, String>(
-    save = { if (it.length <= MAX_SAVED_TEXT_CHARS) it else "" },
-    restore = { it },
-)
 
 /** Saved looks: apply with a tap, save the current one, and move them between devices as JSON. */
 /**
