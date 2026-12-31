@@ -47,7 +47,7 @@ internal class ListenerRig(vararg rules: AppRule) {
 
     fun post(
         id: Int, pkg: String, text: String, postTime: Long, alertOnce: Boolean = false, ongoing: Boolean = false,
-        incomingCall: Boolean = false,
+        incomingCall: Boolean = false, notifyListener: Boolean = true,
     ) {
         val n = NotificationCompat.Builder(context, "test").setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("Title").setContentText(text).setOnlyAlertOnce(alertOnce).setOngoing(ongoing).build()
@@ -56,7 +56,7 @@ internal class ListenerRig(vararg rules: AppRule) {
         drop(id)
         shadowOf(service).addActiveNotification(sbn)
         shade[id] = sbn
-        service.onNotificationPosted(sbn)
+        if (notifyListener) service.onNotificationPosted(sbn)
         idle()
     }
 

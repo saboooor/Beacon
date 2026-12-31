@@ -219,6 +219,16 @@ delivery allowance past the planned switch. At a direct handoff it can advance t
 animation to its first visible frame. Later dark frames remain part of the animation. A lost
 update still expires and a deliberately black palette never becomes another colour.
 
+For timed alerts, `PendingNotificationReminders` keeps up to 200 pending notifications in
+arrival order. Only the newest can pulse. A change of winning rule or effective repeat interval
+starts a full interval for that notification without changing its place. Deadlines use elapsed
+realtime. After sleep, at most one overdue pulse plays before the next full interval.
+
+Unlocking clears reminders. If the same listener reconnects, it checks the active notifications
+against its in-memory message stamps and pending keys. It resumes still-pending reminders after
+a full interval and skips messages already acknowledged. A fresh listener has no such history
+and uses the notifications Android reports at connection time.
+
 The notification brightness boost moves the highest channel of a lit frame toward the selected
 rule brightness while preserving relative intensities. Dark frames stay dark. Quiet dimming and
 the enabled safety guard still apply. `FrameVisibility` uses the same RGB threshold for the

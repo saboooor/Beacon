@@ -93,9 +93,8 @@ class NotificationTrigger : NotificationListenerService() {
         store.syncForegroundWatcher()
         store.mediaTracker.startListening()
         connected = true
-        seedHandled()
+        seedNotifications()
         store.deviceSignals.onInterruptionFilterChanged(currentInterruptionFilter)
-        if (store.enabled.value && locked()) seedReminders()
         observationScope?.cancel()
         observationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also { scope ->
             scope.launch { store.deviceSignals.settings.collect { reconcileSignals() } }
@@ -140,6 +139,7 @@ class NotificationTrigger : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        if (!connected) return
         // This is a system callback, and a listener that throws is a listener the framework may stop
         // trusting — which would take every rule with it. One catch around the whole path is worth
         // more than hoping each step in it behaves.
@@ -270,7 +270,7 @@ class NotificationTrigger : NotificationListenerService() {
         }.onFailure { Log.w(TAG, "could not handle removal", it) }
     }
 
-    /** What was handled is kept: [seedHandled] compares it with the shade on the next connection. */
+    /** Pause the timers. An unlock can still clear the pending keys before the next connection. */
     override fun onListenerDisconnected() {
         connected = false
         store.mediaTracker.stopListening()
@@ -278,7 +278,7 @@ class NotificationTrigger : NotificationListenerService() {
         if (!hasNotificationAccess(this)) store.forgetPeeks()
         observationScope?.cancel()
         observationScope = null
-        clearSignals()
+        stopSignals()
         store.deviceSignals.onInterruptionFilterChanged(INTERRUPTION_FILTER_UNKNOWN)
     }
 
@@ -319,44 +319,49 @@ class NotificationTrigger : NotificationListenerService() {
     }
 
     /**
-     * Brings [handled] in line with the shade after a (re)connection, without flashing anything. A
-     * notification already shown is not news when its app posts it again; one that went away meanwhile
-     * is forgotten. One posted moments ago may still be on its way here, so it keeps its old entry.
+     * Reconcile both lists against the same snapshot. A known post without a pending reminder
+     * may already have been acknowledged on unlock. Only a new message can start its timer again.
+     * Existing reminders resume in arrival order, each with a full interval before its next pulse.
      */
-    private fun seedHandled() {
-        val active = runCatching { activeNotifications?.toList() }.getOrNull()
+    private fun seedNotifications() {
+        val active = runCatching { activeNotifications?.sortedBy { it.postTime } }.getOrNull()
+        val canRemind = store.enabled.value && locked()
         synchronized(handled) {
             if (active == null) {
                 handled.clear()
+                reminders.clear()
                 return
             }
-            handled.keys.retainAll(active.mapTo(HashSet()) { it.key })
+            val keys = active.mapTo(HashSet()) { it.key }
+            handled.keys.retainAll(keys)
+            if (canRemind) reminders.retain(keys) else reminders.clear()
             val now = System.currentTimeMillis()
             for (sbn in active) runCatching {
-                if (isOwnStatusNotification(sbn) || now - sbn.postTime in 0 until JUST_POSTED_MS) return@runCatching
+                if (isOwnStatusNotification(sbn)) return@runCatching
                 val info = readMessage(sbn)
-                if (info.notifKey.isEmpty() || info.isGroupSummary || info.isOngoing) return@runCatching
-                handled[info.notifKey] =
-                    ConversationMatch.alreadyShown(info, handled[info.notifKey], store.ruleForMessage(info))
-            }
-        }
-    }
-
-    private fun seedReminders() {
-        val active = runCatching { activeNotifications?.sortedBy { it.postTime } }.getOrNull() ?: return
-        for (sbn in active) {
-            if (isOwnStatusNotification(sbn)) continue
-            runCatching {
-                val info = readMessage(sbn)
-                if (!info.isOngoing && !info.isGroupSummary) {
-                    val rule = store.ruleForMessage(info)
-                    if (rule != null && rule.repeatWhilePending && !rule.stayUntilDismissed) {
-                        reminders.posted(sbn.key, rule.id, sbn.postTime, SystemClock.elapsedRealtime(), rule.safeRepeatIntervalMs)
+                if (info.notifKey.isEmpty() || info.isGroupSummary || info.isOngoing) {
+                    reminders.remove(sbn.key)
+                    return@runCatching
+                }
+                val previous = handled[info.notifKey]
+                val rule = store.ruleForMessage(info)
+                if (canRemind && rule != null && rule.repeatWhilePending && !rule.stayUntilDismissed) {
+                    val elapsed = SystemClock.elapsedRealtime()
+                    if (ConversationMatch.nextSeen(info, previous, rule) != null) {
+                        reminders.posted(sbn.key, rule.id, sbn.postTime, elapsed, rule.safeRepeatIntervalMs)
+                    } else {
+                        // defer only updates an existing entry, without moving it to the front.
+                        reminders.defer(sbn.key, elapsed, rule.safeRepeatIntervalMs, rule.id)
                     }
+                } else reminders.remove(sbn.key)
+                // A fresh post may still be on its way to onNotificationPosted.
+                if (now - sbn.postTime !in 0 until JUST_POSTED_MS) {
+                    handled[info.notifKey] = ConversationMatch.alreadyShown(info, previous, rule)
                 }
             }
         }
     }
+
     private fun incoming(sbn: StatusBarNotification): Boolean = runCatching {
         sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 &&
             isIncomingCallType(sbn.notification.extras.getInt(Notification.EXTRA_CALL_TYPE, 0))
@@ -391,8 +396,12 @@ class NotificationTrigger : NotificationListenerService() {
     }
 
     private fun clearSignals() {
-        main.removeCallbacks(tick)
         reminders.clear()
+        stopSignals()
+    }
+
+    private fun stopSignals() {
+        main.removeCallbacks(tick)
         incomingCalls.clear()
         signalOwner?.let(store::cancelOwnedAlert)
         reminderOwner?.let(store::cancelOwnedAlert)
@@ -408,7 +417,8 @@ class NotificationTrigger : NotificationListenerService() {
     }
 
     private fun reconcileSignalState(rulesChanged: Boolean) {
-        if (!connected || !store.enabled.value) { clearSignals(); return }
+        if (!connected) return
+        if (!store.enabled.value) { clearSignals(); return }
         val active = runCatching { activeNotifications?.toList() }.getOrNull()
         if (active == null) { clearSignals(); return }
         val byKey = active.associateBy { it.key }
