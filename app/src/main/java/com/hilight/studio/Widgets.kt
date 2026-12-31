@@ -47,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -168,7 +169,7 @@ fun ColorPickerDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        text = {
+        text = saveableDialogContent {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -342,13 +343,13 @@ internal fun ColourControls(
 ) {
     // Hue, saturation and value are held here, not re-derived from the 8-bit colour each time:
     // at saturation 0 or full white that colour has no hue left, so the hue jumped to red (C-18).
-    val held = remember { HeldHsv(color) }
+    val held = rememberSaveable(saver = HeldHsv.Saver) { HeldHsv(color) }
     val hsv = held.sync(color)
     val emit: (Float, Float, Float) -> Unit = { h, s, v -> onColor(held.set(h, s, v)) }
     val emitHue: (Float) -> Unit = { h -> emit(h, saturationForHue(color, hsv[1]), hsv[2]) }
     val hueDrag = rememberSliderDrag()
     val hueInteraction = remember { MutableInteractionSource() }
-    var choosingCustom by remember { mutableStateOf(false) }
+    var choosingCustom by rememberSaveable { mutableStateOf(false) }
     val hueName = stringResource(R.string.widget_hue)
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -564,7 +565,7 @@ private fun ColourBoxDialog(
     onDismiss: () -> Unit,
     onChosen: (Float, Float) -> Unit,
 ) {
-    var picked by remember { mutableStateOf(hue to saturation) }
+    var picked by rememberSaveable { mutableStateOf(hue to saturation) }
     val (h, s) = picked
     val boxName = stringResource(R.string.widget_hue) + ", " + stringResource(R.string.widget_saturation)
     val boxValue = "${h.toInt()}\u00B0, " + stringResource(R.string.widget_percent, (s * 100).toInt())
@@ -663,8 +664,15 @@ internal class HeldHsv(color: Int) {
         return lastColor
     }
 
-    private companion object {
-        fun toHsv(color: Int) = FloatArray(3).also { android.graphics.Color.colorToHSV(color, it) }
+    companion object {
+        // At zero saturation RGB loses the hue. Keep the exact slider values, and the RGB they
+        // belong to so sync() can still recognise an external swatch or preset on recreation.
+        val Saver = listSaver<HeldHsv, Any>(
+            save = { listOf(it.lastColor, it.hsv) },
+            restore = { saved -> HeldHsv(saved[0] as Int).apply { hsv = saved[1] as FloatArray } },
+        )
+
+        private fun toHsv(color: Int) = FloatArray(3).also { android.graphics.Color.colorToHSV(color, it) }
     }
 }
 

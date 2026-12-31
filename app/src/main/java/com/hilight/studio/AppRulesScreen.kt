@@ -1170,7 +1170,7 @@ internal fun RuleEditorDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) { ButtonLabel(stringResource(R.string.common_cancel)) }
         },
-        text = {
+        text = saveableDialogContent {
             RuleEditorForm(
                 look = previewRule.effectiveLook(previewRule.color, notificationBoostPct),
                 testing = testing,

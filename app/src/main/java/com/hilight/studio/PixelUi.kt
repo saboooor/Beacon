@@ -77,6 +77,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -723,6 +724,16 @@ internal val BoundedTextSaver = Saver<String, String>(
     save = { if (it.length <= MAX_SAVED_TEXT_CHARS) it else "" },
     restore = { it },
 )
+
+/**
+ * An AlertDialog composes its form in another window. Keep the form's saveable state with
+ * its parent draft, including a picker or exact-seconds dialog opened from that form.
+ */
+@Composable
+internal fun saveableDialogContent(content: @Composable () -> Unit): @Composable () -> Unit {
+    val form = rememberSaveableStateHolder()
+    return { form.SaveableStateProvider("form", content) }
+}
 
 /** Slider with the value shown in a tonal badge that animates as it changes. */
 @Composable

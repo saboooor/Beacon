@@ -205,7 +205,7 @@ fun PrivacyRuleEditorDialog(
                 ButtonLabel(stringResource(R.string.common_cancel))
             }
         },
-        text = {
+        text = saveableDialogContent {
             RuleEditorForm(edited.effectiveLook(), testing, onTest = { onTest(edited) }) {
                 val microphone = stringResource(R.string.privacy_microphone)
                 val camera = stringResource(R.string.privacy_camera)
