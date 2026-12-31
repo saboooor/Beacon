@@ -139,6 +139,9 @@ internal fun rememberPreviewLauncher(store: Store): PreviewLauncher {
     }
 }
 
+/** Never turn a malformed paste or an eight-digit ARGB value into a different RGB colour. */
+private fun String.isRgbHex() = length == 6 && all { it in "0123456789abcdefABCDEF" }
+
 @Composable
 fun ColorPickerDialog(
     initialColor: Int,
@@ -152,7 +155,10 @@ fun ColorPickerDialog(
 ) {
     var chosen by rememberSaveable(initialColor) { mutableIntStateOf(initialColor) }
     var useIcon by rememberSaveable(isAppColorSelected) { mutableStateOf(isAppColorSelected) }
-    var hex by rememberSaveable(chosen) { mutableStateOf("%06X".format(chosen and 0xFFFFFF)) }
+    var hex by rememberSaveable(chosen, stateSaver = BoundedTextSaver) {
+        mutableStateOf("%06X".format(chosen and 0xFFFFFF))
+    }
+    val validHex = hex.isRgbHex()
     val media by Store.get(LocalContext.current).currentMedia.collectAsStateWithLifecycle()
     fun choose(value: Int, icon: Boolean = false) {
         useIcon = icon
@@ -176,13 +182,17 @@ fun ColorPickerDialog(
                     OutlinedTextField(
                         value = hex,
                         onValueChange = { text ->
-                            hex = text.removePrefix("#").filter { it in "0123456789abcdefABCDEF" }.take(6).uppercase()
-                            if (hex.length == 6) choose(0xFF000000.toInt() or hex.toInt(16))
+                            val digits = text.trim().removePrefix("#")
+                            if (digits.isRgbHex()) choose(0xFF000000.toInt() or digits.toInt(16))
+                            else hex = digits
                         },
                         prefix = { Text("#") },
                         label = { Text(stringResource(R.string.colour_hex)) },
                         singleLine = true,
-                        isError = hex.length != 6,
+                        isError = !validHex,
+                        supportingText = if (validHex) null else {
+                            { Text(stringResource(R.string.colour_hex_hint)) }
+                        },
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -214,7 +224,7 @@ fun ColorPickerDialog(
         },
         confirmButton = {
             Button(
-                enabled = hex.length == 6,
+                enabled = validHex,
                 onClick = {
                     if (useIcon && onSelectAppColor != null) onSelectAppColor() else onColorSelected(chosen)
                     onDismiss()
