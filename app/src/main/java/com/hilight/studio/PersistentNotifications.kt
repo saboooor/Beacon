@@ -7,12 +7,17 @@ internal class PersistentNotifications {
 
     fun isNotEmpty() = alerts.isNotEmpty()
 
+    fun isCurrent(key: String) = key in alerts && alerts.keys.elementAt(index) == key
+
     fun post(alert: Store.ActiveNotificationAlert, takeTurn: Boolean = true) {
         alerts[alert.notifKey] = alert
         if (takeTurn) index = alerts.keys.indexOf(alert.notifKey)
     }
 
-    fun remove(key: String) = key in alerts && removeMatching { it.notifKey == key }
+    fun remove(key: String, unlessRuleId: String? = null): Boolean {
+        val alert = alerts[key] ?: return false
+        return alert.rule.id != unlessRuleId && removeMatching { it.notifKey == key }
+    }
 
     fun dismissUnlocked() = removeMatching { it.rule.stopWhenUnlocked }
 

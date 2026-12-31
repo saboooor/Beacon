@@ -12,6 +12,8 @@
   optional support, and no billing dependency in the GitHub APK.
 - Use the notification inspector to understand a decision and create an app rule. Fix reconnect
   replays, sender rules in groups, delayed quiet hours and stale alerts.
+- Stop an outdated light when a notification changes rules, becomes a background task or
+  turns into a call. Keep other notifications on their existing rotation schedule.
 - Keep the brightness boost and direct handoffs between pending notifications. Preserve media
   lighting, gradient fades and continuous charging. Pulse the last visible segment of the gauge.
 - Add charging and call styles, automatic battery colours and a low-battery warning at 15%.

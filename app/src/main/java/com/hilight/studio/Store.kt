@@ -2081,17 +2081,22 @@ class Store private constructor(private val app: Context) {
     }
 
     /**
-     * Removes an active notification alert when the notification is dismissed from the shade.
+     * Drop the light for a dismissed or repurposed notification. A silent update may keep the
+     * same rule's turn, but it must not leave a previous winner playing under the reused key.
      */
-    fun dismissNotificationAlert(notifKey: String) {
+    fun dismissNotificationAlert(notifKey: String, unlessRuleId: String? = null) {
         if (Looper.myLooper() != main.looper) {
             main.post {
-                runCatching { dismissNotificationAlert(notifKey) }
+                runCatching { dismissNotificationAlert(notifKey, unlessRuleId) }
                     .onFailure { Log.w(TAG, "dismiss alert failed", it) }
             }
             return
         }
-        if (activeNotifAlerts.remove(notifKey)) cycleActiveNotificationAlert()
+        val wasCurrent = showingPersistent && activeNotifAlerts.isCurrent(notifKey)
+        val removed = activeNotifAlerts.remove(notifKey, unlessRuleId)
+        val ownsFlash = activeAlertOwner == "notification:$notifKey" || activeAlertOwner == "reminder:$notifKey"
+        if (ownsFlash && activeAlertRuleId != unlessRuleId) cancelAlert()
+        else if (removed && (wasCurrent || !showingPersistent)) cycleActiveNotificationAlert()
     }
 
     /**

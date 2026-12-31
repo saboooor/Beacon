@@ -154,29 +154,31 @@ class NotificationTrigger : NotificationListenerService() {
         if (isOwnStatusNotification(sbn)) return
 
         store.mediaTracker.onNotificationPosted(sbn)
-        updateIncomingCall(sbn)
-        if (store.deviceSignals.settings.value.callsEnabled && incoming(sbn)) return
+        if (updateIncomingCall(sbn)) return
         val info = readMessage(sbn)
         // Music, a timer or a call service repeats its ongoing notification many times a minute and
         // never lights, so it stays out of the inspector: there it pushed the real arrivals off the list.
         val peek = if (info.isOngoing) 0L else store.notePeek(info)
-        fun decided(verdict: PeekVerdict, rule: AppRule? = null) =
-            store.notePeekOutcome(peek, PeekOutcome(verdict, rule?.let { RuleKind.of(it) }))
         store.noteConversation(info)
 
         // The app's own "3 new messages" wrapper, and media/progress notifications that repeat a lot.
         if (info.isGroupSummary || info.isOngoing) {
             store.dismissNotificationAlert(info.notifKey)
-            if (info.isGroupSummary) decided(PeekVerdict.GROUP_SUMMARY)
+            if (info.isGroupSummary) store.notePeekOutcome(peek, PeekOutcome(PeekVerdict.GROUP_SUMMARY))
             removeReminder(sbn.key)
             return
         }
         val matched = store.ruleForMessage(info)
-        // A messenger can reuse a key for a different conversation, or remove a matching phrase.
-        // Do not leave the old persistent turn running for a post it no longer represents.
-        if (matched?.stayUntilDismissed != true) {
-            store.dismissNotificationAlert(info.notifKey)
-        }
+        handleMessage(sbn, info, matched, peek)
+        // A silent or blocked update may have changed the winner. Retire its predecessor after
+        // the decision so a replacement that can play now takes over without an intervening stop.
+        store.dismissNotificationAlert(info.notifKey, unlessRuleId = matched?.id)
+    }
+
+    private fun handleMessage(sbn: StatusBarNotification, info: MessageInfo, matched: AppRule?, peek: Long) {
+        fun decided(verdict: PeekVerdict, rule: AppRule? = null) =
+            store.notePeekOutcome(peek, PeekOutcome(verdict, rule?.let { RuleKind.of(it) }))
+
         if (!isNewMessage(info, matched)) {
             decided(PeekVerdict.UPDATE)
             updateReminder(sbn, matched)
@@ -263,8 +265,6 @@ class NotificationTrigger : NotificationListenerService() {
             reminders.remove(sbn.key)
             store.dismissNotificationAlert(key)
             incomingCalls.remove(sbn.key)
-            store.cancelOwnedAlert("notification:${sbn.key}")
-            store.cancelOwnedAlert("reminder:${sbn.key}")
             store.cancelOwnedAlert("call:${sbn.key}")
             reconcileSignals()
         }.onFailure { Log.w(TAG, "could not handle removal", it) }
@@ -366,11 +366,13 @@ class NotificationTrigger : NotificationListenerService() {
         sbn.packageName == packageName && sbn.notification.channelId in
             setOf("fg_watch", SHIZUKU_RECOVERY_CHANNEL)
 
-    private fun updateIncomingCall(sbn: StatusBarNotification) {
-        if (store.deviceSignals.settings.value.callsEnabled && incoming(sbn)) {
+    private fun updateIncomingCall(sbn: StatusBarNotification): Boolean {
+        val isCall = store.deviceSignals.settings.value.callsEnabled && incoming(sbn)
+        if (isCall) {
             incomingCalls.add(sbn.key)
         } else if (incomingCalls.remove(sbn.key)) store.cancelOwnedAlert("call:${sbn.key}")
         if (incomingCalls.isNotEmpty()) scheduleTick(minDelayMs = 0L)
+        return isCall
     }
 
     private val tick = Runnable { reconcileSignals() }
@@ -409,9 +411,16 @@ class NotificationTrigger : NotificationListenerService() {
         val byKey = active.associateBy { it.key }
         reminders.retain(byKey.keys)
         val settings = store.deviceSignals.settings.value
+        val calls = if (settings.callsEnabled) active.filter(::incoming) else emptyList()
         incomingCalls.clear()
-        if (settings.callsEnabled) active.filter(::incoming).forEach { incomingCalls.add(it.key) }
-        val newestCall = active.filter { it.key in incomingCalls }.maxByOrNull { it.postTime }
+        calls.forEach {
+            // A dialler can reuse a message key, or the user can enable call signals mid-ring.
+            // Retire the message first so it cannot block the call or return as a reminder.
+            incomingCalls.add(it.key)
+            reminders.remove(it.key)
+            store.dismissNotificationAlert(it.key)
+        }
+        val newestCall = calls.maxByOrNull { it.postTime }
         val owner = newestCall?.let { "call:${it.key}" }
         if (signalOwner != owner) signalOwner?.let(store::cancelOwnedAlert)
         signalOwner = owner
@@ -475,6 +484,7 @@ class NotificationTrigger : NotificationListenerService() {
             // Only query this post. A failed query gives no evidence that it was dismissed.
             val active = runCatching { getActiveNotifications(arrayOf(notificationKey)) }.getOrNull() ?: return@launch
             val notification = active.singleOrNull() ?: return@launch gone()
+            if (store.deviceSignals.settings.value.callsEnabled && incoming(notification)) return@launch gone()
             val current = runCatching { readMessage(notification) }.getOrNull() ?: return@launch
             if (!pending.accepts(current, store.ruleForMessage(current))) return@launch gone()
             store.fireAlert(coloured, notifKey = key, owner = owner, peek = peek, takeTurn = newest)

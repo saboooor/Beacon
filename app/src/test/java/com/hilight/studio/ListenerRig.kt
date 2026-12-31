@@ -1,5 +1,6 @@
 package com.hilight.studio
 
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Looper
@@ -46,9 +47,11 @@ internal class ListenerRig(vararg rules: AppRule) {
 
     fun post(
         id: Int, pkg: String, text: String, postTime: Long, alertOnce: Boolean = false, ongoing: Boolean = false,
+        incomingCall: Boolean = false,
     ) {
         val n = NotificationCompat.Builder(context, "test").setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("Title").setContentText(text).setOnlyAlertOnce(alertOnce).setOngoing(ongoing).build()
+        if (incomingCall) n.extras.putInt(Notification.EXTRA_CALL_TYPE, Notification.CallStyle.CALL_TYPE_INCOMING)
         val sbn = StatusBarNotification(pkg, pkg, id, null, 10123, 0, 0, n, android.os.Process.myUserHandle(), postTime)
         drop(id)
         shadowOf(service).addActiveNotification(sbn)
