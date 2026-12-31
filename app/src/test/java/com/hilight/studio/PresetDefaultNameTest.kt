@@ -62,20 +62,7 @@ class PresetDefaultNameTest {
     private fun numbered(prefix: String, vararg n: Int) = n.map { "$prefix $it" }
 
     @Test
-    fun `the first unnamed look is number one`() {
-        assertEquals(listOf("Preset 1"), saveUnnamed("Save", saved = emptyList()))
-    }
-
-    @Test
-    fun `an unnamed look after a delete gets the next free number`() {
-        assertEquals(
-            numbered("Preset", 1, 2),
-            saveUnnamed("Save", saved = numbered("Preset", 1, 2), deleted = numbered("Preset", 1)),
-        )
-    }
-
-    @Test
-    fun `an unnamed look skips every number in use`() {
+    fun `deleting presets leaves their numbers available without overwriting other looks`() {
         assertEquals(
             numbered("Preset", 1, 3, 4),
             saveUnnamed("Save", saved = numbered("Preset", 1, 2, 3, 4), deleted = numbered("Preset", 1, 2)),

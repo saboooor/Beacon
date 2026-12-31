@@ -86,31 +86,11 @@ class ConversationMatchTest {
     // ---------------------------------------------------------------- normalise
 
     @Test
-    fun `case and surrounding whitespace fall away`() {
+    fun `contact names ignore case whitespace emoji and punctuation`() {
         assertEquals("robin", ConversationMatch.normalise("  ROBIN  "))
-        assertEquals(ConversationMatch.normalise("Robin"), ConversationMatch.normalise("robin"))
-    }
-
-    @Test
-    fun `an emoji in a contact name is not part of the name`() {
-        // the reported case: a contact saved with a flag after the name, matched against a rule made
-        // from the contact picker, which never carries the flag
-        assertEquals(
-            ConversationMatch.normalise("Robin"),
-            ConversationMatch.normalise("Robin $FLAG"),
-        )
-    }
-
-    @Test
-    fun `brackets and punctuation are not part of the name`() {
-        assertEquals(
-            ConversationMatch.normalise("Robin work"),
-            ConversationMatch.normalise("Robin (work)"),
-        )
-        assertEquals(
-            ConversationMatch.normalise("Robin Sample"),
-            ConversationMatch.normalise("Robin-Sample"),
-        )
+        assertEquals("robin", ConversationMatch.normalise("Robin $FLAG"))
+        assertEquals("robin work", ConversationMatch.normalise("Robin (work)"))
+        assertEquals("robin sample", ConversationMatch.normalise("Robin-Sample"))
     }
 
     @Test
@@ -160,27 +140,11 @@ class ConversationMatchTest {
     }
 
     @Test
-    fun `a rule with no key still matches by name`() {
-        // rules made before the first sighting have no key; the notification's is simply ignored
-        assertEquals(
-            MatchStrength.NAME,
-            ConversationMatch.strength(
-                convoRule(name = "Robin"),
-                notif(shortcutId = "chat-robin", sender = "Robin"),
-            ),
-        )
-    }
-
-    @Test
-    fun `a rule with a key falls back to the name when the notification has none`() {
-        // apps drop the shortcutId on some notifications even when they usually set one
-        assertEquals(
-            MatchStrength.NAME,
-            ConversationMatch.strength(
-                convoRule(name = "Robin", key = "chat-robin"),
-                notif(sender = "Robin"),
-            ),
-        )
+    fun `matching names suffice when either shortcut is missing`() {
+        val rule = convoRule(name = "Robin", key = "chat-robin")
+        val post = notif(shortcutId = "chat-robin", sender = "Robin")
+        assertEquals(MatchStrength.NAME, ConversationMatch.strength(rule.copy(conversationKey = null), post))
+        assertEquals(MatchStrength.NAME, ConversationMatch.strength(rule, notif(sender = "Robin")))
     }
 
     @Test
@@ -202,26 +166,10 @@ class ConversationMatchTest {
     // ---------------------------------------------------------------- strength, by name
 
     @Test
-    fun `a person rule ignores them speaking in a group`() {
-        // otherwise "green for Robin" lights up for every group he is in, which is the noisiest
-        // possible way for the feature to be wrong
-        assertNull(
-            ConversationMatch.strength(
-                convoRule(name = "Robin", includeGroups = false),
-                notif(sender = "Robin", conversationTitle = "Team Rocket", title = "Team Rocket"),
-            ),
-        )
-    }
-
-    @Test
-    fun `a person rule follows them into groups when asked`() {
-        assertEquals(
-            MatchStrength.NAME,
-            ConversationMatch.strength(
-                convoRule(name = "Robin", includeGroups = true),
-                notif(sender = "Robin", conversationTitle = "Team Rocket", title = "Team Rocket"),
-            ),
-        )
+    fun `a person rule follows the sender into groups only when enabled`() {
+        val group = notif(sender = "Robin", conversationTitle = "Team Rocket", title = "Team Rocket")
+        assertNull(ConversationMatch.strength(convoRule(name = "Robin", includeGroups = false), group))
+        assertEquals(MatchStrength.NAME, ConversationMatch.strength(convoRule(name = "Robin", includeGroups = true), group))
     }
 
     @Test
@@ -506,24 +454,12 @@ class ConversationMatchTest {
     // ---------------------------------------------------------------- re-post suppression
 
     @Test
-    fun `the first sighting of a chat is always newer`() {
-        assertTrue(ConversationMatch.isNewer(notif(messageStampMs = 1_000), null))
-    }
-
-    @Test
-    fun `a repost carrying the same stamp is not newer`() {
-        // a read receipt or a typing indicator re-posts the notification unchanged
-        assertFalse(ConversationMatch.isNewer(notif(messageStampMs = 1_000), 1_000))
-    }
-
-    @Test
-    fun `an older stamp is not newer`() {
-        assertFalse(ConversationMatch.isNewer(notif(messageStampMs = 900), 1_000))
-    }
-
-    @Test
-    fun `a genuinely new message is newer`() {
-        assertTrue(ConversationMatch.isNewer(notif(messageStampMs = 1_001), 1_000))
+    fun `only the first message or one after the last message stamp is new`() {
+        val post = notif(messageStampMs = 1_000)
+        assertTrue(ConversationMatch.isNewer(post, null))
+        assertTrue(ConversationMatch.isNewer(post, 999))
+        assertFalse(ConversationMatch.isNewer(post, 1_000))
+        assertFalse(ConversationMatch.isNewer(post, 1_001))
     }
 
     @Test
@@ -543,21 +479,14 @@ class ConversationMatchTest {
     }
 
     @Test
-    fun `the stamp remembered for a notification rejects its own repost`() {
-        // the round trip the listener actually performs, and the one that stops a single chat
-        // re-firing its colour on every unrelated update inside the same bundle
-        val withStamp = notif(messageStampMs = 1_234, postTimeMs = 9_999)
-        assertFalse(ConversationMatch.isNewer(withStamp, ConversationMatch.stampOf(withStamp)))
-
-        val stampless = notif(postTimeMs = 9_999)
-        assertFalse(ConversationMatch.isNewer(stampless, ConversationMatch.stampOf(stampless)))
-    }
-
-    @Test
-    fun `the message stamp is preferred over the post time`() {
-        // the post time moves on every re-post, so remembering it would defeat the check
-        assertEquals(1_234L, ConversationMatch.stampOf(notif(messageStampMs = 1_234, postTimeMs = 9_999)))
-        assertEquals(9_999L, ConversationMatch.stampOf(notif(postTimeMs = 9_999)))
+    fun `the listener remembers the message stamp or falls back to post time to reject reposts`() {
+        val message = notif(messageStampMs = 1_234, postTimeMs = 9_999)
+        val plain = notif(postTimeMs = 9_999)
+        assertEquals(1_234L, ConversationMatch.stampOf(message))
+        assertEquals(9_999L, ConversationMatch.stampOf(plain))
+        for (post in listOf(message, plain)) {
+            assertFalse(ConversationMatch.isNewer(post, ConversationMatch.stampOf(post)))
+        }
     }
 
     @Test

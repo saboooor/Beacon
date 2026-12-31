@@ -2,9 +2,7 @@ package com.hilight.studio
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PrivacyRuleTest {
@@ -55,21 +53,6 @@ class PrivacyRuleTest {
     fun `every offered look and arbitrary colours reach preferences and renderer`() {
         val expected = Pattern.entries.filter { it != Pattern.OFF && it != Pattern.CUSTOM }
         assertEquals(expected, PrivacyRule.selectablePatterns)
-        assertTrue(PrivacyRule.selectablePatterns.containsAll(
-            listOf(
-                Pattern.BREATHE,
-                Pattern.BLINK,
-                Pattern.PULSE,
-                Pattern.CHASE,
-                Pattern.COMET,
-                Pattern.WAVE,
-                Pattern.RAINBOW,
-                Pattern.RANDOM,
-            )
-        ))
-        assertFalse(PrivacyRule.selectablePatterns.contains(Pattern.OFF))
-        assertFalse(PrivacyRule.selectablePatterns.contains(Pattern.CUSTOM))
-
         PrivacyRule.selectablePatterns.forEach { pattern ->
             val original = PrivacyRule.default(PrivacyActivity.MICROPHONE).copy(
                 pattern = pattern,

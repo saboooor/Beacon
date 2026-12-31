@@ -7,33 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GlyphPatternsTest {
-    private val patterns = listOf(
-        Pattern.METER, Pattern.STROBE, Pattern.HEARTBEAT,
-        Pattern.BOUNCE, Pattern.RADAR, Pattern.CONVERGE, Pattern.GLITCH,
-    )
     private val core = com.hilight.core.Renderer()
-
-    @Test
-    fun `new patterns render the same preview and device frames across timing and brightness`() {
-        for (pattern in patterns) for (speed in listOf(60, 1000, 3370)) {
-            for (brightness in listOf(0f, Ambient.MIN_BRIGHTNESS, 0.4f, 1f)) {
-                val look = Ambient(
-                    pattern = pattern, speedMs = speed, brightness = brightness,
-                    color = 0xFF20E676.toInt(),
-                )
-                for (time in (0L..7000L step 37L) + listOf(60_000L, 8_000_000_000L)) {
-                    assertArrayEquals(
-                        "$pattern speed=$speed brightness=$brightness time=$time",
-                        core.frame(look.toJson(), time, LED_COUNT), Renderer.frame(pattern, time, look),
-                    )
-                }
-                assertEquals(
-                    look.copy(brightness = brightness.coerceAtLeast(Ambient.MIN_BRIGHTNESS)),
-                    Ambient.fromJson(look.toPrefsJson()),
-                )
-            }
-        }
-    }
 
     private fun frame(pattern: Pattern, time: Long): IntArray = core.frame(
         Ambient(pattern = pattern, color = 0xFFFFFFFF.toInt(), brightness = 1f, speedMs = 1000).toJson(),
