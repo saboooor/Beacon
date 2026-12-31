@@ -86,4 +86,94 @@ class ReminderRuleChangeTest {
         rig.idle(600)
         assertEquals("code", rig.flashing)
     }
+
+    @Test fun `an unrelated dismissal just before a deadline does not delay the pulse`() {
+        val rig = ListenerRig(quickReminder)
+        rig.post(1, mail.pkg, "code", 1_000)
+        rig.post(2, "com.example.other", "news", 2_000)
+        rig.idle(4_500)
+        rig.dismiss(2)
+        rig.idle(400)
+        assertNull(rig.flashing)
+        rig.idle(200)
+        assertEquals("code", rig.flashing)
+    }
+
+    @Test fun `editing only the colour keeps the original deadline`() {
+        val rig = ListenerRig(quickReminder)
+        rig.post(1, mail.pkg, "code", 1_000)
+        rig.idle(4_500)
+        rig.store.upsertRule(quickReminder.copy(color = 0xFFFF0000.toInt()), replacing = quickReminder)
+        rig.idle(600)
+        assertEquals("code", rig.flashing)
+        assertTrue(rig.alertOwner?.startsWith("reminder:") == true)
+    }
+
+    @Test fun `a fallback after disabling a rule starts with its own full interval`() {
+        val rig = ListenerRig(quickReminder, slowReminder)
+        rig.post(1, mail.pkg, "code", 1_000)
+        rig.idle(4_000)
+        rig.store.upsertRule(quickReminder.copy(enabled = false), replacing = quickReminder)
+        rig.idle(2_100)
+        assertNull("the five-second deadline belonged to the disabled rule", rig.flashing)
+        rig.idle(57_800)
+        assertNull(rig.flashing)
+        rig.idle(200)
+        assertEquals("mail", rig.flashing)
+    }
+
+    @Test fun `lengthening a pulse also applies its longer minimum interval to an existing timer`() {
+        val rig = ListenerRig(quickReminder)
+        rig.post(1, mail.pkg, "code", 1_000)
+        rig.idle(2_000)
+        rig.store.upsertRule(quickReminder.copy(repeatPulseMs = 3_000), replacing = quickReminder)
+        rig.idle(3_100)
+        assertNull(rig.flashing)
+        rig.idle(11_800)
+        assertNull(rig.flashing)
+        rig.idle(200)
+        assertEquals("code", rig.flashing)
+        rig.idle(2_500)
+        assertEquals("code", rig.flashing)
+    }
+
+    @Test fun `an edit to an older reminder starts its new timer without promoting it`() {
+        val slowCode = quickReminder.copy(repeatIntervalMs = 60_000)
+        val rig = ListenerRig(slowCode, slowReminder)
+        rig.post(1, mail.pkg, "code", 1_000)
+        rig.idle(1_500)
+        rig.post(2, mail.pkg, "other", 2_000)
+        rig.idle(1_500)
+        rig.store.upsertRule(quickReminder, replacing = slowCode)
+        rig.idle(5_100)
+        assertNull("the newer notification still owns the timer", rig.flashing)
+        rig.dismiss(2)
+        assertEquals("the edited reminder is already due", "code", rig.flashing)
+    }
+
+    @Test fun `a silent change to an older winner does not displace a newer message`() {
+        val rig = ListenerRig(quickReminder, slowReminder)
+        rig.post(1, mail.pkg, "code", 1_000, alertOnce = true)
+        rig.idle(1_500)
+        rig.post(2, mail.pkg, "code", 2_000)
+        rig.idle(4_500)
+        rig.post(1, mail.pkg, "archived", 3_000, alertOnce = true)
+        rig.idle(600)
+        assertEquals("code", rig.flashing)
+    }
+
+    @Test fun `deleting the newest rule releases one overdue reminder immediately`() {
+        val rig = ListenerRig(quickReminder, slowReminder)
+        rig.post(1, mail.pkg, "code", 1_000)
+        rig.idle(1_500)
+        rig.post(2, mail.pkg, "other", 2_000)
+        rig.idle(12_000)
+        rig.store.removeRule(slowReminder)
+        rig.idle()
+        assertEquals("code", rig.flashing)
+        rig.idle(4_900)
+        assertNull(rig.flashing)
+        rig.idle(200)
+        assertEquals("code", rig.flashing)
+    }
 }

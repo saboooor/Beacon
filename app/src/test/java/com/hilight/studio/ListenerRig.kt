@@ -65,6 +65,13 @@ internal class ListenerRig(vararg rules: AppRule) {
         shade.remove(id)?.let { service.cancelNotification(it.key) }
     }
 
+    fun dismiss(id: Int) {
+        val removed = shade.getValue(id)
+        drop(id)
+        service.onNotificationRemoved(removed)
+        idle()
+    }
+
     fun rebind() {
         service.onListenerDisconnected()
         service.onListenerConnected()

@@ -99,7 +99,7 @@ class NotificationTrigger : NotificationListenerService() {
         observationScope?.cancel()
         observationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also { scope ->
             scope.launch { store.deviceSignals.settings.collect { reconcileSignals() } }
-            scope.launch { store.rules.collect { reconcileSignals() } }
+            scope.launch { store.rules.collect { reconcileSignals(rulesChanged = true) } }
             scope.launch {
                 store.enabled.collect { enabled ->
                     if (!enabled) clearSignals() else reconcileSignals()
@@ -181,7 +181,7 @@ class NotificationTrigger : NotificationListenerService() {
 
         if (!isNewMessage(info, matched)) {
             decided(PeekVerdict.UPDATE)
-            updateReminder(sbn, matched)
+            updateReminder(sbn.key, matched)
             // The stamps go in the line because they are the only way to tell a genuine duplicate
             // (identical stamp) from a message that arrived carrying an older one — a resend, or a
             // sender whose clock runs behind, both of which look like a re-post from here.
@@ -303,19 +303,19 @@ class NotificationTrigger : NotificationListenerService() {
         if (reminders[key] == null) return
         val wasLatest = reminders.latest()?.key == key
         reminders.remove(key)
-        if (wasLatest) scheduleTick(minDelayMs = 0L)
+        if (wasLatest) scheduleTick(retryMs = 0L)
     }
 
     /** An update that does not flash can still match another rule, whose reminder times then count. */
-    private fun updateReminder(sbn: StatusBarNotification, winner: AppRule?) {
+    private fun updateReminder(key: String, winner: AppRule?) {
         if (winner == null || !winner.repeatWhilePending || winner.stayUntilDismissed) {
-            removeReminder(sbn.key)
+            removeReminder(key)
             return
         }
-        val waiting = reminders[sbn.key] ?: return
-        if (winner.id == waiting.ruleId) return
-        reminders.posted(sbn.key, winner.id, sbn.postTime, SystemClock.elapsedRealtime(), winner.safeRepeatIntervalMs)
-        scheduleTick()
+        val waiting = reminders[key] ?: return
+        if (waiting.matches(winner)) return
+        reminders.defer(key, SystemClock.elapsedRealtime(), winner.safeRepeatIntervalMs, winner.id)
+        if (reminders.latest()?.key == key) scheduleTick()
     }
 
     /**
@@ -371,18 +371,21 @@ class NotificationTrigger : NotificationListenerService() {
         if (isCall) {
             incomingCalls.add(sbn.key)
         } else if (incomingCalls.remove(sbn.key)) store.cancelOwnedAlert("call:${sbn.key}")
-        if (incomingCalls.isNotEmpty()) scheduleTick(minDelayMs = 0L)
+        if (incomingCalls.isNotEmpty()) scheduleTick(retryMs = 0L)
         return isCall
     }
 
     private val tick = Runnable { reconcileSignals() }
 
-    private fun scheduleTick(minDelayMs: Long = 2_000L) {
+    private fun scheduleTick(retryMs: Long = 2_000L) {
         main.removeCallbacks(tick)
         if (!connected || !store.enabled.value) return
-        val delay = if (incomingCalls.isNotEmpty()) minDelayMs else {
+        val delay = if (incomingCalls.isNotEmpty()) retryMs else {
             val next = reminders.latest() ?: return
-            (next.dueAtMs - SystemClock.elapsedRealtime()).coerceIn(minDelayMs, 60_000L)
+            // The polling delay is only for an overdue pulse waiting behind another light.
+            // An unrelated dismissal or guard change must not postpone a future deadline.
+            val remaining = next.dueAtMs - SystemClock.elapsedRealtime()
+            if (remaining > 0) remaining else retryMs
         }
         main.postDelayed(tick, delay)
     }
@@ -397,14 +400,14 @@ class NotificationTrigger : NotificationListenerService() {
         reminderOwner = null
     }
 
-    private fun reconcileSignals() {
-        runCatching { reconcileSignalState() }.onFailure {
+    private fun reconcileSignals(rulesChanged: Boolean = false) {
+        runCatching { reconcileSignalState(rulesChanged) }.onFailure {
             clearSignals()
             Log.w(TAG, "could not refresh notification signals", it)
         }
     }
 
-    private fun reconcileSignalState() {
+    private fun reconcileSignalState(rulesChanged: Boolean) {
         if (!connected || !store.enabled.value) { clearSignals(); return }
         val active = runCatching { activeNotifications?.toList() }.getOrNull()
         if (active == null) { clearSignals(); return }
@@ -432,16 +435,27 @@ class NotificationTrigger : NotificationListenerService() {
             reminders.clear()
             reminderOwner?.let(store::cancelOwnedAlert)
             reminderOwner = null
-        }
-        val next = reminders.latest()
-        if (next != null) {
+        } else reconcileReminders(byKey, rulesChanged)
+        scheduleTick()
+    }
+
+    /** On a rule edit, update even the timers covered by a newer notification. Only one can fire. */
+    private fun reconcileReminders(byKey: Map<String, StatusBarNotification>, rulesChanged: Boolean) {
+        var newest = true
+        for (next in reminders.newestFirst()) {
             val sbn = byKey[next.key]
             val info = sbn?.let { runCatching { readMessage(it) }.getOrNull() }
-            val rule = info?.let(store::ruleForMessage)
+            val rule = info?.takeUnless { it.isGroupSummary || it.isOngoing }?.let(store::ruleForMessage)
             if (rule == null || !rule.repeatWhilePending || rule.stayUntilDismissed) {
                 reminders.remove(next.key)
                 store.cancelOwnedAlert("reminder:${next.key}")
-            } else if (SystemClock.elapsedRealtime() >= next.dueAtMs && !store.hasActiveAlert()) {
+                continue
+            }
+            val now = SystemClock.elapsedRealtime()
+            if (!next.matches(rule)) {
+                if (rule.id != next.ruleId) store.cancelOwnedAlert("reminder:${next.key}")
+                reminders.defer(next.key, now, rule.safeRepeatIntervalMs, rule.id)
+            } else if (newest && now >= next.dueAtMs && !store.hasActiveAlert()) {
                 reminderOwner = "reminder:${next.key}"
                 fireRule(
                     rule.copy(pattern = Pattern.PULSE, durationMs = rule.safeRepeatPulseMs, speedMs = 1000),
@@ -449,8 +463,9 @@ class NotificationTrigger : NotificationListenerService() {
                 )
                 reminders.defer(next.key, SystemClock.elapsedRealtime(), rule.safeRepeatIntervalMs)
             }
+            if (!rulesChanged) break
+            newest = false
         }
-        scheduleTick()
     }
 
     /** Counts alerts handed over, so one that waited for its colour can tell a newer one came. */
