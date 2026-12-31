@@ -7,4 +7,8 @@
     <string name="colour_hex">Hex colour</string>
     <string name="colour_hex_hint">Enter six digits using 0–9 and A–F.</string>
     <string name="colour_original">Restore original colour</string>
+    <string name="colour_hue_down">Decrease hue</string>
+    <string name="colour_hue_up">Increase hue</string>
+    <string name="colour_saturation_down">Decrease saturation</string>
+    <string name="colour_saturation_up">Increase saturation</string>
 </resources>

@@ -3,4 +3,12 @@
     <!-- "Enter six digits using 0–9 and A–F." -->
     <string name="colour_hex_hint">0～9 と A～F で 6 桁のカラーコードを入力してください。</string>
     <string name="colour_original">元の色に戻す</string>
+    <!-- "Decrease hue" -->
+    <string name="colour_hue_down">色相を下げる</string>
+    <!-- "Increase hue" -->
+    <string name="colour_hue_up">色相を上げる</string>
+    <!-- "Decrease saturation" -->
+    <string name="colour_saturation_down">彩度を下げる</string>
+    <!-- "Increase saturation" -->
+    <string name="colour_saturation_up">彩度を上げる</string>
 </resources>

@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
@@ -54,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -62,13 +64,22 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.DpSize
@@ -571,62 +582,100 @@ private fun ColourBoxDialog(
 ) {
     var picked by rememberSaveable { mutableStateOf(hue to saturation) }
     val (h, s) = picked
+    var focused by remember { mutableStateOf(false) }
+    val focusColor = MaterialTheme.colorScheme.primary
+    // A two-dimensional surface has no single slider value. Offer both axes to TalkBack
+    // and the keyboard, updating the same draft as a drag until the user presses OK.
+    fun adjust(key: Key): Boolean {
+        val (currentHue, currentSaturation) = picked
+        val next = when (key) {
+            Key.DirectionLeft -> (currentHue - 5f).coerceAtLeast(0f) to currentSaturation
+            Key.DirectionRight -> (currentHue + 5f).coerceAtMost(359f) to currentSaturation
+            Key.DirectionDown -> currentHue to (currentSaturation - 0.05f).coerceAtLeast(0f)
+            Key.DirectionUp -> currentHue to (currentSaturation + 0.05f).coerceAtMost(1f)
+            else -> return false
+        }
+        if (picked == next) return false
+        picked = next
+        return true
+    }
+    val actions = buildList {
+        if (h > 0f) add(CustomAccessibilityAction(stringResource(R.string.colour_hue_down)) { adjust(Key.DirectionLeft) })
+        if (h < 359f) add(CustomAccessibilityAction(stringResource(R.string.colour_hue_up)) { adjust(Key.DirectionRight) })
+        if (s > 0f) add(CustomAccessibilityAction(stringResource(R.string.colour_saturation_down)) { adjust(Key.DirectionDown) })
+        if (s < 1f) add(CustomAccessibilityAction(stringResource(R.string.colour_saturation_up)) { adjust(Key.DirectionUp) })
+    }
     val boxName = stringResource(R.string.widget_hue) + ", " + stringResource(R.string.widget_saturation)
     val boxValue = "${h.toInt()}\u00B0, " + stringResource(R.string.widget_percent, (s * 100).toInt())
+    val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val compact = windowHeight < (if (largeFont()) 360.dp else 280.dp)
+    val heading: @Composable () -> Unit = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.colour_custom), Modifier.weight(1f).padding(end = 12.dp))
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .background(preview(h, s), CircleShape)
+                    .border(2.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+            )
+        }
+    }
+    val surface: @Composable () -> Unit = {
+        Box(
+            Modifier
+                .aspectRatio(1f)
+                .semantics {
+                    contentDescription = boxName
+                    stateDescription = boxValue
+                    customActions = actions
+                }
+                .onFocusChanged { focused = it.isFocused }
+                .onKeyEvent { it.type == KeyEventType.KeyDown && adjust(it.key) }
+                .focusable()
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val pick = { at: Offset ->
+                            picked = colourBoxPick(at.x, at.y, size.width.toFloat(), size.height.toFloat())
+                        }
+                        val down = awaitFirstDown()
+                        down.consume()
+                        pick(down.position)
+                        drag(down.id) { change ->
+                            change.consume()
+                            pick(change.position)
+                        }
+                    }
+                }
+                .drawBehind {
+                    val corner = CornerRadius(16.dp.toPx())
+                    drawRoundRect(Brush.horizontalGradient(HUES), cornerRadius = corner)
+                    drawRoundRect(
+                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0f), Color.White)),
+                        cornerRadius = corner,
+                    )
+                    if (focused) drawRoundRect(focusColor, cornerRadius = corner, style = Stroke(4.dp.toPx()))
+                    // Kept whole inside the square, so the ring never leaves it at an edge.
+                    val radius = minOf(13.dp.toPx(), size.minDimension / 2f)
+                    val at = Offset(
+                        (h / 360f * size.width).coerceIn(radius, size.width - radius),
+                        ((1f - s) * size.height).coerceIn(radius, size.height - radius),
+                    )
+                    drawCircle(Color.hsv(h, s, 1f), radius, at)
+                    drawCircle(THUMB_OUTLINE, radius, at, style = Stroke(5.dp.toPx()))
+                    drawCircle(Color.White, radius, at, style = Stroke(2.dp.toPx()))
+                }
+        )
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = MaterialTheme.shapes.extraLarge,
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.colour_custom), Modifier.weight(1f).padding(end = 12.dp))
-                Box(
-                    Modifier
-                        .size(44.dp)
-                        .background(preview(h, s), CircleShape)
-                        .border(2.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                )
-            }
-        },
+        title = if (compact) null else heading,
         text = {
-            Box(
-                Modifier
-                    .aspectRatio(1f)
-                    .semantics {
-                        contentDescription = boxName
-                        stateDescription = boxValue
-                    }
-                    .pointerInput(Unit) {
-                        awaitEachGesture {
-                            val pick = { at: Offset ->
-                                picked = colourBoxPick(at.x, at.y, size.width.toFloat(), size.height.toFloat())
-                            }
-                            val down = awaitFirstDown()
-                            down.consume()
-                            pick(down.position)
-                            drag(down.id) { change ->
-                                change.consume()
-                                pick(change.position)
-                            }
-                        }
-                    }
-                    .drawBehind {
-                        val corner = CornerRadius(16.dp.toPx())
-                        drawRoundRect(Brush.horizontalGradient(HUES), cornerRadius = corner)
-                        drawRoundRect(
-                            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0f), Color.White)),
-                            cornerRadius = corner,
-                        )
-                        // Kept whole inside the square, so the ring never leaves it at an edge.
-                        val radius = 13.dp.toPx()
-                        val at = Offset(
-                            (h / 360f * size.width).coerceIn(radius, size.width - radius),
-                            ((1f - s) * size.height).coerceIn(radius, size.height - radius),
-                        )
-                        drawCircle(Color.hsv(h, s, 1f), radius, at)
-                        drawCircle(THUMB_OUTLINE, radius, at, style = Stroke(5.dp.toPx()))
-                        drawCircle(Color.White, radius, at, style = Stroke(2.dp.toPx()))
-                    }
-            )
+            // A tall title can leave only a sliver of the square in landscape or split screen.
+            if (compact) Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f).padding(end = 12.dp)) { heading() }
+                surface()
+            } else surface()
         },
         confirmButton = {
             TextButton(onClick = {
