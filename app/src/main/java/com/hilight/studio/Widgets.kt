@@ -384,7 +384,7 @@ internal fun ColourControls(
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(46.dp),
+                .height(SWATCH_TARGET),
             contentAlignment = Alignment.Center,
         ) {
             Box(
@@ -420,7 +420,9 @@ internal fun ColourControls(
                 thumb = {
                     SliderDefaults.Thumb(
                         interactionSource = hueInteraction,
-                        modifier = Modifier.border(2.dp, THUMB_OUTLINE, CircleShape),
+                        // Slider measures its touch height from the thumb. Keep the 44 dp
+                        // outline and give the thumb a full 48 dp target.
+                        modifier = Modifier.padding(vertical = 2.dp).border(2.dp, THUMB_OUTLINE, CircleShape),
                         colors = hueColors,
                         thumbSize = DpSize(8.dp, 44.dp),
                     )
@@ -463,7 +465,7 @@ internal fun saturationForHue(color: Int, saturation: Float): Float {
     return if (grey) 1f else saturation
 }
 
-/** Two rows of swatches plus the custom picker. Album colours can repeat, so select by position. */
+/** Two rows where they fit, wrapping on narrow screens. Album colours can repeat, so select by position. */
 @Composable
 internal fun ColourSwatches(
     palette: List<Int>,
@@ -473,9 +475,10 @@ internal fun ColourSwatches(
     onSelect: (Int) -> Unit,
     onCustom: () -> Unit,
 ) {
-    val columns = (palette.size + 1) / 2
     BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
-        val customFits = maxWidth >= SWATCH_TARGET * (columns + 1)
+        val capacity = (maxWidth / SWATCH_TARGET).toInt().coerceAtLeast(1)
+        val columns = ((palette.size + 1) / 2).coerceIn(1, capacity)
+        val customFits = palette.isNotEmpty() && columns < capacity
         val custom: @Composable (Modifier) -> Unit = { modifier ->
             val selected = selectedIndex !in palette.indices
             ColourSwatch(stringResource(R.string.colour_custom), selected, onCustom, modifier, Brush.sweepGradient(HUES)) {
@@ -489,23 +492,24 @@ internal fun ColourSwatches(
                 }
             }
         }
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(columns.toFloat())) {
-                    palette.indices.chunked(columns).forEach { row ->
-                        Row {
-                            row.forEach { index ->
-                                ColourSwatch(
-                                    name(index), index == selectedIndex, { onSelect(index) }, Modifier.weight(1f),
-                                    SolidColor(Color(palette[index])),
-                                )
-                            }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(columns.toFloat())) {
+                // Keep the custom picker beside the palette when possible. Otherwise let it
+                // occupy the next free grid cell without shrinking any of the other targets.
+                val slots = if (customFits) palette.indices else 0..palette.size
+                slots.chunked(columns).forEach { row ->
+                    Row(Modifier.fillMaxWidth(row.size.toFloat() / columns)) {
+                        row.forEach { index ->
+                            if (index == palette.size) custom(Modifier.weight(1f))
+                            else ColourSwatch(
+                                name(index), index == selectedIndex, { onSelect(index) }, Modifier.weight(1f),
+                                SolidColor(Color(palette[index])),
+                            )
                         }
                     }
                 }
-                if (customFits) custom(Modifier.weight(1f))
             }
-            if (!customFits) custom(Modifier.fillMaxWidth(1f / columns))
+            if (customFits) custom(Modifier.weight(1f))
         }
     }
 }
