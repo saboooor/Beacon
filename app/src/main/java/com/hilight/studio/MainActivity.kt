@@ -7,12 +7,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.StringRes
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -472,14 +466,7 @@ private fun App(store: Store, setupRequests: Int) {
                 backPage = Tab.AMBIENT,
                 onBack = { tabIndex = Tab.AMBIENT.ordinal },
                 enabled = !showStatusDialog && !showConnectionDialog,
-                transitionSpec = {
-                    val forward = targetState.ordinal > initialState.ordinal
-                    val dir = if (forward) 1 else -1
-                    (slideInHorizontally(tween(320)) { w -> dir * w / 8 } + fadeIn(tween(220)))
-                        .togetherWith(
-                            slideOutHorizontally(tween(320)) { w -> -dir * w / 8 } + fadeOut(tween(160))
-                        )
-                },
+                transitionSpec = { tabTransition(direction) },
                 modifier = Modifier.padding(contentInsets).consumeWindowInsets(contentInsets).fillMaxSize(),
             ) { current ->
                 tabStates.SaveableStateProvider(current.name) {

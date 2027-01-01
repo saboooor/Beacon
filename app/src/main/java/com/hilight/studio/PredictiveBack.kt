@@ -10,10 +10,14 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.SeekableTransitionState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.rememberTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,9 +28,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.launch
 
 /** A button Back commits without samples. Cancellation only rewinds the preview. */
@@ -58,6 +64,20 @@ private fun rememberBackProgress(
     return progress.asState()
 }
 
+/** The enum order matches the tab row. Mirror physical offsets when the row is RTL. */
+internal fun <T : Enum<T>> AnimatedContentTransitionScope<T>.tabTransition(
+    layoutDirection: LayoutDirection,
+): ContentTransform {
+    val forward = targetState.ordinal > initialState.ordinal
+    val side = if (forward == (layoutDirection == LayoutDirection.Ltr)) 1 else -1
+    val motion = spring<IntOffset>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMediumLow,
+    )
+    return (slideInHorizontally(motion) { side * it / 6 } + fadeIn())
+        .togetherWith(slideOutHorizontally(motion) { -side * it / 6 } + fadeOut())
+}
+
 /** Slide the two pages side by side during a gesture, keeping the normal animation for taps. */
 @Composable
 internal fun <T> PredictiveContent(
@@ -87,7 +107,22 @@ internal fun <T> PredictiveContent(
         when {
             progress > 0f -> state.seekTo(progress * .8f, backPage)
             state.currentState != page -> state.animateTo(page)
-            state.targetState != page -> state.snapTo(page)
+            state.targetState != page -> {
+                // Rewind a tap interrupted before it settled. animateTo(currentState)
+                // can leave the outgoing content mounted in a seekable transition.
+                val fraction = state.fraction
+                if (direction == null && fraction > 0f) {
+                    val target = state.targetState
+                    val duration = (240 * fraction).toLong().coerceAtLeast(1)
+                    val start = withFrameMillis { it }
+                    var elapsed = 0L
+                    while (elapsed < duration) {
+                        elapsed = withFrameMillis { it } - start
+                        state.seekTo(fraction * (1f - elapsed.toFloat() / duration).coerceAtLeast(0f), target)
+                    }
+                }
+                state.snapTo(page)
+            }
         }
         if (progress == 0f) direction = null
     }
