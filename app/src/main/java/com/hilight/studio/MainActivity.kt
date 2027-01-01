@@ -7,7 +7,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -36,10 +35,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
@@ -439,17 +435,17 @@ private fun App(store: Store, setupRequests: Int) {
             )
         },
         bottomBar = {
-            NavigationBar {
-                Tab.entries.forEach { t ->
-                    NavigationBarItem(
-                        selected = tab == t,
+            FloatingBottomNavigation(tab.ordinal, Tab.entries.size) {
+                Tab.entries.forEach { item ->
+                    FloatingNavigationTab(
+                        selected = tab == item,
+                        label = stringResource(item.labelRes),
+                        icon = item.icon,
                         onClick = {
-                            if (tab != t) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            tabIndex = t.ordinal
+                            if (tab != item) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            tabIndex = item.ordinal
                         },
-                        icon = { Icon(t.icon, contentDescription = stringResource(t.labelRes)) },
-                        label = { Text(stringResource(t.labelRes)) },
-                        alwaysShowLabel = true,
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
@@ -460,8 +456,11 @@ private fun App(store: Store, setupRequests: Int) {
             // open sections, scroll position) so coming back finds it as it was (#73).
             val tabStates = rememberSaveableStateHolder()
             // tabs slide in the direction of travel, like the system's pagers
-            AnimatedContent(
-                targetState = tab,
+            PredictiveContent(
+                page = tab,
+                backPage = Tab.AMBIENT,
+                onBack = { tabIndex = Tab.AMBIENT.ordinal },
+                enabled = !showStatusDialog && !showConnectionDialog,
                 transitionSpec = {
                     val forward = targetState.ordinal > initialState.ordinal
                     val dir = if (forward) 1 else -1
@@ -470,7 +469,6 @@ private fun App(store: Store, setupRequests: Int) {
                             slideOutHorizontally(tween(320)) { w -> -dir * w / 8 } + fadeOut(tween(160))
                         )
                 },
-                label = "tab",
                 modifier = Modifier.padding(pad),
             ) { current ->
                 tabStates.SaveableStateProvider(current.name) {
