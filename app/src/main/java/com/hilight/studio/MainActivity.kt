@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -61,6 +64,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -451,6 +455,13 @@ private fun App(store: Store, setupRequests: Int) {
             }
         },
     ) { pad ->
+        val direction = LocalLayoutDirection.current
+        val contentInsets = PaddingValues(
+            start = pad.calculateStartPadding(direction),
+            top = pad.calculateTopPadding(),
+            end = pad.calculateEndPadding(direction),
+        )
+        val navigationPadding = pad.calculateBottomPadding()
         CompositionLocalProvider(LocalSnackbar provides snackbar, LocalPreviewRun provides previewRun) {
             // AnimatedContent disposes the tab it leaves. Keep each tab's saved UI state (Setup's
             // open sections, scroll position) so coming back finds it as it was (#73).
@@ -469,13 +480,13 @@ private fun App(store: Store, setupRequests: Int) {
                             slideOutHorizontally(tween(320)) { w -> -dir * w / 8 } + fadeOut(tween(160))
                         )
                 },
-                modifier = Modifier.padding(pad),
+                modifier = Modifier.padding(contentInsets).consumeWindowInsets(contentInsets).fillMaxSize(),
             ) { current ->
                 tabStates.SaveableStateProvider(current.name) {
                     if (current == Tab.APPS) {
                         // Apps scrolls its own keyed lazy list, so long rule sets compose only
                         // what is on screen (finding 10).
-                        AppRulesScreen(store)
+                        AppRulesScreen(store, navigationPadding)
                     } else Column(
                         Modifier
                             .fillMaxSize()
@@ -486,7 +497,7 @@ private fun App(store: Store, setupRequests: Int) {
                             Tab.APPS -> Unit
                             Tab.SETUP -> SetupScreen(store)
                         }
-                        Spacer(Modifier.height(28.dp))
+                        Spacer(Modifier.height(navigationPadding + 28.dp))
                     }
                 }
             }

@@ -110,7 +110,7 @@ internal suspend fun LazyListState.showItem(index: Int) {
     if (index !in 0 until layoutInfo.totalItemsCount) return
     val whole = layoutInfo.visibleItemsInfo.any {
         it.index == index && it.offset >= layoutInfo.viewportStartOffset &&
-            it.offset + it.size <= layoutInfo.viewportEndOffset
+            it.offset + it.size <= layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding
     }
     if (!whole) animateScrollToItem(index)
 }

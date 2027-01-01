@@ -4,12 +4,16 @@ import android.os.SystemClock
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +55,25 @@ import org.robolectric.shadows.ShadowSystemClock
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MotionTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun `a new rule behind the floating bar scrolls fully into view`() {
+        compose.setContent {
+            val list = rememberLazyListState()
+            LazyColumn(
+                modifier = Modifier.height(240.dp).testTag("rules"),
+                state = list,
+                contentPadding = PaddingValues(bottom = 80.dp),
+            ) {
+                items(3) { index -> Box(Modifier.height(80.dp).fillMaxWidth().testTag("rule-$index")) }
+            }
+            // The last row is inside the viewport but initially hidden by the bar.
+            LaunchedEffect(list) { list.showItem(2) }
+        }
+        val viewport = compose.onNodeWithTag("rules").getUnclippedBoundsInRoot()
+        val last = compose.onNodeWithTag("rule-2").getUnclippedBoundsInRoot()
+        assertTrue(last.top >= viewport.top && last.bottom <= viewport.bottom - 80.dp)
+    }
 
     @Test
     fun `a preview's time left runs from 1 to 0 and stays there`() {

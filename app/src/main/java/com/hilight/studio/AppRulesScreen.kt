@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -76,6 +77,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.drawable.toBitmap
@@ -138,7 +140,7 @@ private val RuleEditorSaver = Saver<RuleEditorState?, String>(
 
 /** "Show X for app Y" rules, plus the per-chat rules nested under the app they belong to. */
 @Composable
-fun AppRulesScreen(store: Store) {
+fun AppRulesScreen(store: Store, navigationPadding: Dp = 0.dp) {
     val ctx = LocalContext.current
     val resources = LocalResources.current
     val showUndo = rememberUndoBar()
@@ -280,7 +282,11 @@ fun AppRulesScreen(store: Store) {
             if (madeRule == made) madeRule = null
         }
     }
-    LazyColumn(Modifier.fillMaxSize(), state = list) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        state = list,
+        contentPadding = PaddingValues(bottom = navigationPadding + 28.dp),
+    ) {
         item(key = "rules-header", contentType = "header") {
             PixelCard(listMotion(), tone = 2) {
                 SectionTitle(stringResource(R.string.rules_section_title))
@@ -393,7 +399,6 @@ fun AppRulesScreen(store: Store) {
                 ) { store.restorePrivacyRule(rule, removedAt) }
             },
         )
-        item(key = "bottom-space", contentType = "space") { Spacer(listMotion().height(28.dp)) }
     }
 
     if (confirmExport) AlertDialog(
