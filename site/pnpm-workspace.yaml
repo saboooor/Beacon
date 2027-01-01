@@ -9,4 +9,6 @@ allowBuilds:
   '@tailwindcss/oxide': true
   sharp: false
 minimumReleaseAgeExclude:
-  - '@luminescent/ui@7.2.2'
+  - '@luminescent/ui@7.2.3'
+  - '@luminescent/ui-qwik@7.1.1'
+  - 'lucide-icons-qwik@1.25.0-qwik-v2.1'
